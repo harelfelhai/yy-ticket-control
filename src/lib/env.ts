@@ -252,6 +252,18 @@ export const env = {
   seedOnBoot: () => optional("SEED_ON_BOOT") === "1",
 
   /**
+   * פרטי משתמש המנהל שה-seed יוצר. כולם אופציונליים: בלי טלפון — `0500000000`,
+   * בלי שם — "מנהל ראשי", בלי סיסמה — אקראית שמודפסת פעם אחת. האימייל נדרש
+   * למי שמתחבר באימייל (או עם Google, אחרי רישום ה-redirect) ולא בטלפון.
+   */
+  seedAdmin: () => ({
+    phone: optional("SEED_ADMIN_PHONE"),
+    email: optional("SEED_ADMIN_EMAIL"),
+    name: optional("SEED_ADMIN_NAME"),
+    password: optional("SEED_ADMIN_PASSWORD"),
+  }),
+
+  /**
    * מפתח Gemini — **לתמלול העברית ולחילוץ הטקסט כאחד**.
    *
    * החליף ב-1.9.2026 את `OPENAI_API_KEY` ו-`ANTHROPIC_API_KEY`: שני

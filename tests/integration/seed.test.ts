@@ -50,6 +50,68 @@ describe("seedInitialData", () => {
     expect(same?.passwordHash).toBe(admin?.passwordHash);
   });
 
+  it("SEED_ADMIN_EMAIL ו-SEED_ADMIN_NAME — המנהל נוצר עם אימייל ושם, מנורמלים", async () => {
+    vi.stubEnv("SEED_ADMIN_PASSWORD", "seed-pass-123456");
+    vi.stubEnv("SEED_ADMIN_EMAIL", " Tuvya@Example.co.il ");
+    vi.stubEnv("SEED_ADMIN_NAME", "טוביה");
+
+    await seedInitialData(() => {});
+
+    const admin = await db.user.findUnique({ where: { phone: SEED_ADMIN_PHONE } });
+    expect(admin?.email).toBe("tuvya@example.co.il");
+    expect(admin?.name).toBe("טוביה");
+  });
+
+  it("מנהל קיים בלי אימייל מקבל את האימייל בריצה מאוחרת — בלי לגעת בסיסמה", async () => {
+    vi.stubEnv("SEED_ADMIN_PASSWORD", "seed-pass-123456");
+    vi.stubEnv("SEED_ADMIN_EMAIL", undefined);
+    await seedInitialData(() => {});
+    const before = await db.user.findUnique({ where: { phone: SEED_ADMIN_PHONE } });
+    expect(before?.email).toBeNull();
+
+    vi.stubEnv("SEED_ADMIN_PASSWORD", "other-pass-654321");
+    vi.stubEnv("SEED_ADMIN_EMAIL", "tuvya@example.co.il");
+    vi.stubEnv("SEED_ADMIN_NAME", "טוביה");
+    const result = await seedInitialData(() => {});
+
+    expect(result.adminCreated).toBe(false);
+    const after = await db.user.findUnique({ where: { phone: SEED_ADMIN_PHONE } });
+    expect(after?.email).toBe("tuvya@example.co.il");
+    expect(after?.name).toBe("טוביה");
+    expect(after?.passwordHash).toBe(before?.passwordHash);
+    expect(await verifyPassword(after!.passwordHash, "seed-pass-123456")).toBe(true);
+  });
+
+  it("אימייל ושם שכבר נקבעו אינם נדרסים בריצה חוזרת עם ערכים אחרים", async () => {
+    vi.stubEnv("SEED_ADMIN_EMAIL", "first@example.co.il");
+    vi.stubEnv("SEED_ADMIN_NAME", "ראשון");
+    await seedInitialData(() => {});
+
+    vi.stubEnv("SEED_ADMIN_EMAIL", "second@example.co.il");
+    vi.stubEnv("SEED_ADMIN_NAME", "שני");
+    await seedInitialData(() => {});
+
+    const admin = await db.user.findUnique({ where: { phone: SEED_ADMIN_PHONE } });
+    expect(admin?.email).toBe("first@example.co.il");
+    expect(admin?.name).toBe("ראשון");
+  });
+
+  it("אימייל שכבר שייך למשתמש אחר נשאר אצלו, וה-seed לא נכשל", async () => {
+    vi.stubEnv("SEED_ADMIN_EMAIL", undefined);
+    await seedInitialData(() => {});
+    await db.user.create({
+      data: { role: "OWNER", name: "אחר", phone: "0521111111", email: "taken@example.co.il", passwordHash: "x" },
+    });
+
+    vi.stubEnv("SEED_ADMIN_EMAIL", "taken@example.co.il");
+    const lines: string[] = [];
+    await expect(seedInitialData((line) => lines.push(line))).resolves.toBeDefined();
+
+    const admin = await db.user.findUnique({ where: { phone: SEED_ADMIN_PHONE } });
+    expect(admin?.email).toBeNull();
+    expect(lines.join("\n")).toContain("כבר שייך למשתמש אחר");
+  });
+
   it("בלי SEED_ADMIN_PASSWORD — סיסמה אקראית שמודפסת פעם אחת ועובדת", async () => {
     vi.stubEnv("SEED_ADMIN_PASSWORD", undefined);
     const lines: string[] = [];
