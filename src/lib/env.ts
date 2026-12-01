@@ -238,6 +238,13 @@ export const env = {
   forceLocalStorage: () => optional("MEDIA_STORAGE") === "local",
 
   /**
+   * ויתור מפורש על יעד גיבוי בענן גם בבנייה של פרודקשן — המקבילה של
+   * `MEDIA_STORAGE=local` לגיבוי הלילי. נועד להתקנת פיתוח על אירוח חינמי בלי
+   * R2, ושם הגיבוי נמחק עם הקונטיינר וזו הכוונה. ראה `selectBackupStore`.
+   */
+  forceLocalBackup: () => optional("BACKUP_STORAGE") === "local",
+
+  /**
    * מפתח Gemini — **לתמלול העברית ולחילוץ הטקסט כאחד**.
    *
    * החליף ב-1.9.2026 את `OPENAI_API_KEY` ו-`ANTHROPIC_API_KEY`: שני

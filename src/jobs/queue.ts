@@ -1,5 +1,6 @@
 import type { Job, Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { signalJobEnqueued } from "./signal";
 import { MAIL_JOB_TYPES, type JobLane, type JobType } from "./types";
 
 /**
@@ -39,6 +40,9 @@ export async function enqueue(
   runAt?: Date,
 ): Promise<void> {
   await client.job.create({ data: { type, payload, ...(runAt ? { runAt } : {}) } });
+  // מעיר את לולאות ה-worker שאולי מאטות כשאין עבודה (ראה `signal.ts`).
+  // יוצא לפני ה-commit של הטרנזאקציה העוטפת, ולכן הוא רמז ולא הבטחה.
+  signalJobEnqueued();
 }
 
 /**

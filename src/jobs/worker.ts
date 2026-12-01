@@ -39,7 +39,9 @@ import { cleanupRateLimits } from "@/lib/rate-limit";
 import { captureError } from "@/lib/observability/log";
 import { HEARTBEAT, seedHeartbeat } from "@/watchdog/heartbeat";
 import { runWatchdog } from "@/watchdog/runner";
+import { ACTIVE_POLL_INTERVAL_MS, NUDGE_DELAY_MS, nextPollDelayMs } from "./poll-policy";
 import { MAX_ATTEMPTS, claimNextJob, completeJob, failJob, reclaimOrphanedJobs } from "./queue";
+import { onJobEnqueued } from "./signal";
 import {
   JOB_TYPES,
   type EmailIntakeJobPayload,
@@ -63,14 +65,13 @@ import {
  * שתלויה בשינה של שתי שניות היא בדיקה שנעשית לא יציבה ואז מבוטלת.
  */
 
-/**
- * כל כמה זמן העובד בודק אם יש עבודה.
- *
- * בפיתוח הקצב מואט פי חמישה: הבדיקה פוגעת ב-DB גם כשהתור ריק, ועל שרת dev
- * ארוך-ריצה היא עומס רקע מצטבר (אבחון 27.8.2026). הבדיקות אינן מושפעות —
- * הן קוראות ל-`processNextJob` ישירות ואינן ממתינות לטיימר.
+/*
+ * קצב הסריקה — שני קצבים, ב-`poll-policy.ts`: מהיר כשיש עבודה, ואחת לרבע
+ * שעה כשאין (כדי שהשירות יוכל להירדם בתוכנית ה-Free). בפיתוח הקצב המהיר
+ * מואט פי חמישה: הבדיקה פוגעת ב-DB גם כשהתור ריק, ועל שרת dev ארוך-ריצה
+ * היא עומס רקע מצטבר (אבחון 27.8.2026). הבדיקות אינן מושפעות — הן קוראות
+ * ל-`processNextJob` ישירות ואינן ממתינות לטיימר.
  */
-const POLL_INTERVAL_MS = process.env.NODE_ENV === "development" ? 10_000 : 2_000;
 
 /** כמה עבודות לכל היותר בסבב אחד — ראה `drainJobs` */
 const MAX_JOBS_PER_TICK = 20;
@@ -461,9 +462,24 @@ async function runWaReply(job: Job, deps: WorkerDeps, now: Date): Promise<WaRepl
 function startLaneLoop(lane: JobLane): void {
   let lastErrorCaptureAt = 0;
 
+  // מתי לאחרונה הייתה עבודה, או אות על ג׳וב חדש. מתחיל "עכשיו": בעלייה
+  // הלולאה ערנית דקה שלמה, כדי לתפוס ג׳ובים שהצטברו בזמן שהשירות ישן.
+  let lastWorkAt = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  // טיימר יחיד ללולאה: תזמון חדש מחליף את הקודם, ולכן אות באמצע סבב אינו
+  // יוצר סבב כפול — הסבב הרץ מתזמן שוב בסיומו, בקצב המהיר כי `lastWorkAt` טרי.
+  const schedule = (delayMs: number) => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(tick, delayMs);
+    timer.unref?.();
+  };
+
   const tick = async () => {
+    timer = undefined;
     try {
-      await drainJobs({}, new Date(), MAX_JOBS_PER_TICK, lane);
+      const results = await drainJobs({}, new Date(), MAX_JOBS_PER_TICK, lane);
+      if (results.length > 0) lastWorkAt = Date.now();
     } catch (error) {
       // כשל כאן פירושו שהתור עצמו לא נגיש (בסיס נתונים למטה). ממשיכים
       // לנסות: העבודות ממתינות בטבלה ואינן הולכות לאיבוד.
@@ -484,11 +500,19 @@ function startLaneLoop(lane: JobLane): void {
       }
       await new Promise((resolve) => setTimeout(resolve, ERROR_BACKOFF_MS));
     } finally {
-      setTimeout(tick, POLL_INTERVAL_MS).unref?.();
+      schedule(nextPollDelayMs(lastWorkAt, Date.now()));
     }
   };
 
-  setTimeout(tick, POLL_INTERVAL_MS).unref?.();
+  // ג׳וב חדש מעיר את הלולאה גם כשהיא מאטה. האות יוצא לפני ה-commit, ולכן
+  // ההמתנה הקצרה ולא אפס — ואם הסריקה עדיין לא רואה אותו, הדקה הערנית
+  // שאחרי האות תתפוס אותו בסריקה הבאה.
+  onJobEnqueued(() => {
+    lastWorkAt = Date.now();
+    schedule(NUDGE_DELAY_MS);
+  });
+
+  schedule(ACTIVE_POLL_INTERVAL_MS);
 }
 
 let running = false;
