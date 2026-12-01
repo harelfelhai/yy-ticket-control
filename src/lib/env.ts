@@ -245,6 +245,13 @@ export const env = {
   forceLocalBackup: () => optional("BACKUP_STORAGE") === "local",
 
   /**
+   * זריעת נתוני ההתחלה בעליית השרת (`src/lib/seed.ts`), כשאין דרך אחרת
+   * להריץ אותה: אירוח בלי shell ובלי גישה ציבורית לבסיס. `"1"` בדיוק, כמו
+   * שאר הדגלים — הסכמה מפורשת, לא טעות הקלדה.
+   */
+  seedOnBoot: () => optional("SEED_ON_BOOT") === "1",
+
+  /**
    * מפתח Gemini — **לתמלול העברית ולחילוץ הטקסט כאחד**.
    *
    * החליף ב-1.9.2026 את `OPENAI_API_KEY` ו-`ANTHROPIC_API_KEY`: שני

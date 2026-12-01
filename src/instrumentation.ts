@@ -29,6 +29,22 @@ export async function register() {
   // ייטען שם.
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
+  // זריעת נתוני ההתחלה בעלייה — רק בוויתור מפורש (`SEED_ON_BOOT=1`), להתקנה
+  // שאין בה דרך אחרת להריץ את ה-seed: אירוח בלי shell ובלי גישה ציבורית
+  // לבסיס (תוכנית ה-Free של Railway). אידמפוטנטי, ולכן בטוח להשאיר דלוק.
+  // רץ לפני העובד, כדי שהתור יעלה מול בסיס מאוכלס; כשל כאן אינו מפיל את
+  // השרת — הוא מדווח, והמסך יראה בסיס ריק במקום להישאר בלי שרת בכלל.
+  const { env } = await import("./lib/env");
+  if (env.seedOnBoot()) {
+    const { seedInitialData } = await import("./lib/seed");
+    const { captureError } = await import("./lib/observability/log");
+    try {
+      await seedInitialData();
+    } catch (error) {
+      captureError(error, { tags: { phase: "seed-on-boot" }, fingerprint: ["seed-on-boot-failed"] });
+    }
+  }
+
   const { startWorker } = await import("./jobs/worker");
   startWorker();
 }
