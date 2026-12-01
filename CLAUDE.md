@@ -2,18 +2,34 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## השירות הופסק ב-22.11.2026
+## פרודקשן חינמי לפיתוח על Railway Free (מ-1.12.2026)
 
-הפרויקט ב-Railway (האפליקציה `web` ובסיס הנתונים `Postgres`) נמחק ב-22.11.2026 לבקשת
-בעל המוצר, והמנוי ל-Railway בוטל. **אין יותר פרודקשן:** מיזוג ל-`main` אינו פורס דבר,
-וכל מה שכתוב ב-`AGENTS.md` על פריסה, Railway, הפרודקשן והג׳ובים שרצים בו הוא תיעוד
-היסטורי. הקוד, הבדיקות וסביבת הפיתוח המקומית ממשיכים לעבוד כרגיל.
+המערכת פרוסה מחדש ב-https://web-production-337d18de.up.railway.app על תוכנית ה-Free של
+Railway (בלי כרטיס, $1 שימוש בחודש), **לצורכי פיתוח בלבד**. פרויקט `yy-ticket-control`
+(לשעבר reliable-insight, כי Free אינה מאפשרת פרויקט נוסף), סביבת production, שירותים
+`web` ו-`Postgres`. מיזוג ל-`main` פורס, כמו קודם. מה שונה מהפריסה הקודמת:
 
-**גיבוי סופי של בסיס הנתונים בפרודקשן:** `.backups/prod-final-2026-11-22.dump` בתיקיית
-הפרויקט, **במחשב הזה בלבד** (התיקייה מוחרגת מ-git). פורמט custom של `pg_dump` מ-PostgreSQL
-18.6, 29 טבלאות, נלקח דקות לפני המחיקה. שחזור:
-`pg_restore -d <db> --no-owner --no-privileges .backups/prod-final-2026-11-22.dump`.
-גיבויים יומיים ישנים יותר נמצאים ב-bucket הגיבויים ב-Cloudflare R2 תחת `db/`, כל עוד
-החשבון שם קיים. קובצי המדיה עצמם נשארו ב-bucket המדיה ב-R2 ולא גובו מחדש.
+- **השירותים נרדמים** אחרי כמה דקות בלי תעבורה יוצאת ומתעוררים בבקשה הבאה (עשרות שניות
+  לטעינה הראשונה). לשם כך ה-worker מאט כשאין עבודה (ראו AGENTS.md); ג׳וב יומי שהגיע
+  זמנו רץ בהתעוררות הבאה.
+- **`railway.toml` אינו נקרא יותר.** Railway הפסיקה לכבד Config as Code ב-1.12.2026,
+  ובפריסה הראשונה המיגרציות לא רצו. ההגדרות (preDeploy `npm run db:deploy`, start,
+  healthcheck `/login`, restart on failure) הוחלו על השירות דרך ה-API ויושבות בהגדרות
+  השירות ב-Railway. המקור בגיט צריך לעבור ל-`.railway/railway.ts` (`railway config
+  migrate`), וזה טרם נעשה — ראו `docs/deployment-status.md`.
+- **מדיה** על volume (`/app/.localmedia`, `MEDIA_STORAGE=local`), לא ב-R2. **גיבוי לילי**
+  לדיסק הקונטיינר (`BACKUP_STORAGE=local`), נמחק בכל פריסה. **אין Gemini**: תמלול ו-OCR
+  מדולגים. קליטת מייל ו-WhatsApp כבויות. שליחת מייל דרך Gmail API **פעילה** — התראות
+  יוצאות באמת, לכתובות שבבסיס.
+- **הנתונים חדשים**: הבסיס נזרע בעליית השרת (`SEED_ON_BOOT=1`): מנהל `0500000000`, אתר
+  לדוגמה ותחומים. הגיבוי מ-22.11 לא שוחזר — ל-Postgres בתוכנית Free אין כתובת ציבורית.
+- "התחברות עם Google" תעבוד רק אחרי הוספת
+  `https://web-production-337d18de.up.railway.app/api/auth/google/callback` ל-Authorized
+  redirect URIs של הלקוח בקונסולת Google.
+
+**הפריסה הקודמת (Hobby, 30.7–22.11.2026) נמחקה.** גיבוי סופי שלה:
+`.backups/prod-final-2026-11-22.dump` בתיקיית הפרויקט, במחשב הזה בלבד (מוחרג מ-git);
+פורמט custom של `pg_dump` 18, שחזור עם `pg_restore -d <db> --no-owner --no-privileges`.
+גיבויים ישנים ומדיה נותרו ב-Cloudflare R2.
 
 @AGENTS.md

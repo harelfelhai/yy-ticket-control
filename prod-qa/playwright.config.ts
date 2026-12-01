@@ -7,7 +7,7 @@ import { defineConfig, devices } from "@playwright/test";
  * הרגילה לכתובת הפרודקשן הייתה מוחקת את המערכת. הקובץ הזה קיים כדי
  * שהאפשרות הזו לא תהיה קיימת: אין כאן setup, ואין `webServer`.
  */
-const BASE_URL = process.env.QA_BASE_URL ?? "https://web-production-6875c.up.railway.app";
+const BASE_URL = process.env.QA_BASE_URL ?? "https://web-production-337d18de.up.railway.app";
 
 export default defineConfig({
   testDir: ".",
