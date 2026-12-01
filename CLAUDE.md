@@ -21,8 +21,10 @@ Railway (בלי כרטיס, $1 שימוש בחודש), **לצורכי פיתוח
   לדיסק הקונטיינר (`BACKUP_STORAGE=local`), נמחק בכל פריסה. **אין Gemini**: תמלול ו-OCR
   מדולגים. קליטת מייל ו-WhatsApp כבויות. שליחת מייל דרך Gmail API **פעילה** — התראות
   יוצאות באמת, לכתובות שבבסיס.
-- **הנתונים חדשים**: הבסיס נזרע בעליית השרת (`SEED_ON_BOOT=1`): מנהל `0500000000`, אתר
-  לדוגמה ותחומים. הגיבוי מ-22.11 לא שוחזר — ל-Postgres בתוכנית Free אין כתובת ציבורית.
+- **הנתונים חדשים**: הבסיס נזרע בעליית השרת (`SEED_ON_BOOT=1`): מנהל אחד — טוביה,
+  `tuvya@yoram-yoel.co.il` (מ-`SEED_ADMIN_EMAIL`/`SEED_ADMIN_NAME`), טלפון `0500000000`,
+  סיסמה מ-`SEED_ADMIN_PASSWORD` — ואתר לדוגמה ותחומים. הגיבוי מ-22.11 לא שוחזר — ל-Postgres
+  בתוכנית Free אין כתובת ציבורית.
 - "התחברות עם Google" תעבוד רק אחרי הוספת
   `https://web-production-337d18de.up.railway.app/api/auth/google/callback` ל-Authorized
   redirect URIs של הלקוח בקונסולת Google.
