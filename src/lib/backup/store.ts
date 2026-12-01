@@ -109,14 +109,18 @@ export function r2BackupStore(config: BackupR2Config): BackupStore {
  * בוחר יעד לפי הסביבה. בפרודקשן חוסר הגדרה הוא כשל רועש: גיבוי לילי שאין
  * לו לאן לכתוב הוא בדיוק מצב "חשבנו שיש גיבוי ואין" — ולכן הוא נופל
  * ומופיע כג'וב FAILED, במקום לכתוב בשקט לדיסק זמני שנמחק עם הקונטיינר.
+ *
+ * `BACKUP_STORAGE=local` הוא ויתור **מפורש** על הכלל הזה, כמו
+ * `MEDIA_STORAGE=local` לאחסון: התקנת פיתוח על אירוח חינמי בלי R2 בוחרת
+ * בדיסק המקומי ביודעין, במקום לייצר ג'וב כושל בכל לילה.
  */
 export function selectBackupStore(): BackupStore {
   const config = env.backupR2();
   if (config) return r2BackupStore(config);
 
-  if (env.isProduction()) {
+  if (env.isProduction() && !env.forceLocalBackup()) {
     throw new Error(
-      "יעד הגיבוי אינו מוגדר: חסר R2_BACKUP_BUCKET. הגדר אותו ב-Railway Variables.",
+      "יעד הגיבוי אינו מוגדר: חסר R2_BACKUP_BUCKET. הגדר אותו ב-Railway Variables, או BACKUP_STORAGE=local לוויתור מפורש.",
     );
   }
 

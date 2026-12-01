@@ -22,7 +22,7 @@ import { join } from "node:path";
  */
 
 const BASE =
-  process.argv[2] ?? process.env.SMOKE_BASE_URL ?? "https://web-production-6875c.up.railway.app";
+  process.argv[2] ?? process.env.SMOKE_BASE_URL ?? "https://web-production-337d18de.up.railway.app";
 
 const failures: string[] = [];
 const notes: string[] = [];
