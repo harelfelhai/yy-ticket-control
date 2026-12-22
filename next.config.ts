@@ -1,10 +1,6 @@
 import { withSentryConfig } from "@sentry/nextjs";
 import type { NextConfig } from "next";
-import {
-  FACEBOOK_SDK_PATHS,
-  buildContentSecurityPolicy,
-  buildSecurityHeaders,
-} from "./src/lib/security-headers";
+import { buildSecurityHeaders } from "./src/lib/security-headers";
 
 /**
  * כותרות האבטחה מוגדרות במקור אחד (`src/lib/security-headers.ts`) ומוחלות
@@ -20,14 +16,6 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: buildSecurityHeaders(isDev),
       },
-      // מסך 17 בלבד: ה-SDK של Meta לחלון החיבור. כשאותה כותרת מוגדרת פעמיים,
-      // Next מחיל את האחרונה — כך ההרחבה אינה דולפת לשום נתיב אחר.
-      ...FACEBOOK_SDK_PATHS.map((source) => ({
-        source,
-        headers: [
-          { key: "Content-Security-Policy", value: buildContentSecurityPolicy(isDev, { facebookSdk: true }) },
-        ],
-      })),
     ];
   },
 };

@@ -25,6 +25,12 @@ export const HEARTBEAT = {
    * נכתבת רק כשהבדיקה הגיעה לתשובה — גם "אין מספר מחובר" היא תשובה.
    */
   waHealth: "wa-health",
+  /**
+   * הקריאה האחרונה של שירות הקליטה ברשימת המשתמשים המורשים
+   * (`/api/intake/v1/claims`) — מה שמסך 17 מציג תחת "הקליטה". **לתצוגה בלבד, ולא
+   * ל-watchdog**: לשירות יש watchdog משלו, ותדירות הקריאה נקבעת אצלו.
+   */
+  intakeClaims: "intake-claims",
 } as const;
 
 export type HeartbeatName = (typeof HEARTBEAT)[keyof typeof HEARTBEAT];

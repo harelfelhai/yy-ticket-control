@@ -104,13 +104,19 @@ describe("שרתי הבדיקות מנותקים מהתיבה", () => {
     }
   });
 
-  it("האיפוס מכסה את כל משתני הערוץ ש-env.ts קורא", () => {
+  it("האיפוס מכסה את כל משתני הערוצים ש-env.ts קורא — מייל, וואטסאפ ושירות הקליטה", () => {
     const isolation = readFileSync(join(ROOT, "e2e", "server-env.ts"), "utf8");
     const envSource = stripComments(readFileSync(join(SRC, "lib", "env.ts"), "utf8"));
-    const channelVars = [...envSource.matchAll(/optional\("((?:GMAIL|NOTIFY|EMAIL_INTAKE)_[A-Z_]+)"\)/g)].map(
-      (match) => match[1],
-    );
-    expect(channelVars.length).toBeGreaterThan(0);
-    for (const name of channelVars) expect(isolation, name).toContain(`${name}: ""`);
+    const channelVars = [
+      ...envSource.matchAll(/optional\("((?:GMAIL|NOTIFY|EMAIL_INTAKE|WHATSAPP|INTAKE_API)_[A-Z_]+)"\)/g),
+    ].map((match) => match[1]);
+    expect(channelVars).toContain("WHATSAPP_ACCESS_TOKEN");
+    expect(channelVars).toContain("INTAKE_API_ENABLED");
+    for (const name of channelVars) {
+      // המספר מוגדר למזהה של הבדיקות ולא מאופס (ראו server-env.ts): בלי הטוקן, שמאופס,
+      // אין לו שום דרך לפנות החוצה
+      if (name === "WHATSAPP_PHONE_NUMBER_ID") expect(isolation, name).toContain(`${name}: WA_PHONE_NUMBER_ID`);
+      else expect(isolation, name).toContain(`${name}: ""`);
+    }
   });
 });

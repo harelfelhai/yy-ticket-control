@@ -299,15 +299,15 @@ describe("WA-L11 / WA-L09 — מה נענה ומה לא", () => {
     expect(await db.waMessage.count({ where: { direction: "OUTBOUND" } })).toBe(0);
   });
 
-  it("המספר נותק בינתיים: מה שממתין אינו נקלט (§7 שורה 103)", async () => {
+  it("המספר בתקלה: מה שממתין נקלט בכל זאת (אפיון 1.5, מסך 1) — רק האישור אינו יוצא", async () => {
     const user = await makeUser();
-    const row = await inbound(user, 0, { text: "תקלה" });
-    await db.waNumber.update({ where: { id: numberId }, data: { status: "DISCONNECTED", tokenCipher: null } });
+    const row = await inbound(user, 0, { text: "תקלה בדירה 12" });
+    await db.waNumber.update({ where: { id: numberId }, data: { status: "ERROR", lastError: "token_revoked" } });
     const { deps } = liveDeps();
 
     await handleWaIntake({ waMessageId: row.id }, { ...deps, now: AFTER_QUIET });
-    expect(await rowOf(row.id)).toMatchObject({ outcome: "IGNORED_DISABLED", text: null });
-    expect(await db.ticket.count()).toBe(0);
+    expect(await rowOf(row.id)).toMatchObject({ outcome: "DRAFT_CREATED" });
+    expect(await db.ticket.count()).toBe(1);
   });
 });
 

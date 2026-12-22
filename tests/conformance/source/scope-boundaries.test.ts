@@ -43,10 +43,10 @@ function allSource(): string {
 }
 
 /**
- * המודולים היחידים שרשאים לשלוח תבנית וואטסאפ: "שלח הודעת בדיקה" במסך 17
- * (אפיון 1.4). רשימה קצרה בכוונה — ראו SC-OUT-01.
+ * המודולים שרשאים לשלוח תבנית וואטסאפ. **ריקה מ-1.5:** הודעת הבדיקה של מסך 17,
+ * השולחת היחידה ב-1.4, יצאה עם חיבור המספר (§7 שורה 120). ראו SC-OUT-01 ו-WA-OUT-03.
  */
-const TEMPLATE_SENDERS = ["src/lib/services/wa-number.ts"];
+const TEMPLATE_SENDERS: readonly string[] = [];
 
 describe("§6 — מה שנדחה במפורש אינו קיים במערכת", () => {
   const source = allSource();
@@ -63,8 +63,8 @@ describe("§6 — מה שנדחה במפורש אינו קיים במערכת", 
    * - **יידוע קבלן נשאר `wa.me`** (§5.ה2). השליחה מהמספר העסקי היא השלב הבא.
    * - **אין בוט שמנהל שיחה** — אין הודעות אינטראקטיביות (כפתורים, רשימות).
    * - **אין קליטה מקבוצות** — אין טיפול במזהה קבוצה.
-   * - **אין שליחה יזומה** — תבנית נשלחת רק כ"הודעת בדיקה" במסך 17, ממודול
-   *   אחד. כל קובץ אחר ששולח תבנית הוא שליחה יזומה שאיש לא אישר.
+   * - **אין שליחה יזומה** — אף קובץ אינו שולח תבנית (מ-1.5; ב-1.4 נשלחה רק
+   *   "הודעת בדיקה" ממסך 17). קובץ ששולח תבנית הוא שליחה יזומה שאיש לא אישר.
    */
   it("SC-OUT-01 — וואטסאפ לקליטה בלבד: wa.me לקבלנים, בלי בוט, בלי קבוצות ובלי שליחה יזומה", () => {
     expect(source).toMatch(/wa\.me/);
@@ -76,7 +76,8 @@ describe("§6 — מה שנדחה במפורש אינו קיים במערכת", 
       .filter((file) => !file.includes(join("src", "generated")))
       .filter((file) => /type:\s*["']template["']/.test(stripComments(readFileSync(file, "utf8"))))
       .map((file) => file.slice(process.cwd().length + 1).split("\\").join("/"));
-    for (const file of templateSenders) expect(TEMPLATE_SENDERS).toContain(file);
+    // הרשימה בהודעת הכישלון היא הקבצים עצמם
+    expect(templateSenders.filter((file) => !TEMPLATE_SENDERS.includes(file))).toEqual([]);
   });
 
   /**

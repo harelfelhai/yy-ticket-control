@@ -127,7 +127,6 @@ model User {
   uploadedMedia   MediaFile[] // קבצים שהמשתמש רשם
   mailMessages    MailboxMessage[] // מיילים שנקלטו ממנו
   waMessages      WaMessage[] // הודעות וואטסאפ שזוהו כשלו
-  waNumbers       WaNumber[] // מספרים שחיבר (מסך 17)
 
   @@index([siteId, active])
 }
@@ -789,9 +788,9 @@ model MailChannelState {
 /// ההכרעה על הודעת וואטסאפ נכנסת — אוצר מילים סגור, כמו `MailOutcome`.
 /// שמות ההכרעות שיש להן מקבילה במייל זהים לשם, כדי שהליבה המשותפת תכתוב אותן כמות שהן.
 enum WaOutcome {
-  IGNORED_DISABLED // הקליטה כבויה, או שהמספר אינו מחובר (§7 שורה 103)
-  IGNORED_BEFORE_ACTIVATION // נשלחה לפני חיבור המספר (§5.ה5 כלל 5)
-  IGNORED_ECHO // הודעה שהצוות כתב מהאפליקציה בטלפון (§5.ה5 כלל 7)
+  IGNORED_DISABLED // הקליטה כבויה (§5.ו; עד 1.5 גם מספר מנותק)
+  IGNORED_BEFORE_ACTIVATION // נשלחה לפני הפעלת הקליטה במערכת (§5.ה5 כלל 5)
+  IGNORED_ECHO // הודעה מהאפליקציה בטלפון (§5.ה5 כלל 7, התייתר ב-1.5)
   IGNORED_UNSUPPORTED // סטיקר, תגובת אימוג'י, מיקום, איש קשר, סקר (§7 שורה 96)
   IGNORED_UNAUTHORIZED // שולח שאינו משתמש מורשה ופעיל (§2.7 שלב 2)
   IGNORED_UNIDENTIFIED // "תקלה" ממי שוואטסאפ הסתירה את הטלפון שלו, בלי מזהה מוכר (§7 שורה 107)
@@ -806,45 +805,32 @@ enum WaOutcome {
   REPLY_AFTER_DELETION // הטיוטה נמחקה
 }
 
-/// מצב החיבור של המספר העסקי (מסך 17)
+/// מצב ההרשאה של המערכת לשלוח מהמספר (מסך 17, אפיון 1.5): "פעיל" או "תקלה"
 enum WaNumberStatus {
   CONNECTED
-  DISCONNECTED
-  ERROR // ההרשאה בוטלה, המנוי הוסר או שהמספר אינו פעיל — מסך 17 אומר מה לעשות
+  ERROR // ההרשאה בוטלה או פגה, או שהמספר אינו קיים עוד — מסך 17 אומר מה לעשות
 }
 
-/// המספר העסקי שמחובר למערכת (מסך 17). **מספר אחד בלבד בגרסה 1.4** — נאכף
-/// בשירות, לא בסכימה, כדי שהמעבר לכמה מספרים לא ידרוש מיגרציה.
+/// המספר שהמערכת משרתת (מסך 17, אפיון 1.5). **המספר מוגדר בסביבה**
+/// (`WHATSAPP_PHONE_NUMBER_ID`), ואת המספר עצמו מחזיק שירות הקליטה של העסק: השורה
+/// נוצרת בפעם הראשונה שהמערכת רואה את המספר המוגדר (`ensureWaNumber`), והיא מה
+/// שההודעות מצביעות עליו, והמקום של מה ש-Meta מוסרת עליו ושל מצב ההרשאה.
 model WaNumber {
   id String @id @default(cuid())
 
-  /// מזהה המספר ב-Graph (`phone_number_id`) — מפתח הניתוב של ה-webhook: אפליקציית
-  /// Meta אחת משרתת כמה מערכות, ומספר שאינו מוכר כאן שייך למערכת אחרת
+  /// מזהה המספר ב-Graph (`phone_number_id`)
   phoneNumberId String  @unique
-  wabaId        String
-  displayPhone  String
+  /// המספר והשם העסקי כפי ש-Meta מוסרת אותם (הבדיקה התקופתית). null עד הבדיקה הראשונה.
+  displayPhone  String?
   verifiedName  String?
 
-  /// הטוקן של העסק, מוצפן (`encryptToken`). לעולם לא נשמר ולא נרשם בטקסט גלוי.
-  /// null אחרי "נתק" (מסך 17): מספר מנותק אינו מחזיק הרשאה לחשבון של העסק.
-  tokenCipher String?
-  /// המספר נשאר פעיל באפליקציית WhatsApp Business בטלפון (Coexistence)
-  coexistence Boolean        @default(false)
-  status      WaNumberStatus @default(CONNECTED)
+  status WaNumberStatus @default(CONNECTED)
 
-  /// **נקבע בכל חיבור, גם חוזר**: הודעות שנשלחו לפניו אינן נקלטות, גם כשוואטסאפ
-  /// מוסרת אותן באיחור (§5.ה5 כלל 5, §7 שורה 103, מסך 17)
-  activatedAt   DateTime
-  connectedAt   DateTime @default(now())
-  connectedById String?
-  connectedBy   User?    @relation(fields: [connectedById], references: [id], onDelete: SetNull)
+  /// **ההפעלה של הקליטה במערכת**: הפעם הראשונה שהמערכת ראתה את המספר המוגדר. הודעות
+  /// שנשלחו לפניה אינן נקלטות, גם כשהן מגיעות באיחור (§5.ה5 כלל 5)
+  activatedAt DateTime
 
-  /// הסנכרון שהחיבור ב-Coexistence מחייב תוך 24 שעות. ההיסטוריה עצמה אינה נקלטת (§7 שורה 101).
-  contactsSyncedAt DateTime?
-  historySyncedAt  DateTime?
-
-  lastWebhookAt DateTime?
-  lastError     String?
+  lastError String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

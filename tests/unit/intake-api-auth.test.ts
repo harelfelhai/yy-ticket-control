@@ -21,7 +21,7 @@ function verifierReturning(token: Partial<VerifiedIdToken>): IdTokenVerifier & {
 }
 
 const failing: IdTokenVerifier = async () => {
-  throw new Error("Wrong recipient, payload audience != requiredAudience");
+  throw new Error('unexpected "aud" claim value');
 };
 
 describe("authorizeIntakeCaller — טבלת התשובות של החוזה", () => {
@@ -47,7 +47,7 @@ describe("authorizeIntakeCaller — טבלת התשובות של החוזה", ()
     });
   });
 
-  it("401 כשהספרייה של Google דוחה את הטוקן", async () => {
+  it("401 כשהמאמת דוחה את הטוקן", async () => {
     expect(await authorizeIntakeCaller("Bearer t", config, failing)).toMatchObject({
       status: 401,
       reason: "invalid_token",

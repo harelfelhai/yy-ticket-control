@@ -65,20 +65,17 @@
 | `email.reply.sent` | תשובה יצאה. `latencySec` נמדד מ-`receivedAt` |
 | `email.reply.late` | אותה תשובה מעבר ל-300 שניות — **ההבטחה של §2.6 שלב 4 הופרה** |
 
-**אירועי קליטת הוואטסאפ (1.4):**
+**אירועי קליטת הוואטסאפ (1.4, דרך שירות הקליטה מ-1.5):**
 
 | אירוע | מה הוא אומר |
 |---|---|
-| `wa.webhook.bad_signature` (warn) | משלוח שהחתימה שלו אינה של Meta — נדחה ב-401 ולא נכתב דבר |
-| `wa.webhook.processed` | משלוח פוענח: `pending`, `ignored`, `duplicates`, `unknownNumber`, `statuses`, `invalid`, `accountEvents` |
-| `wa.webhook.unknown_number` | הודעות למספר עסקי שאינו מחובר כאן — מערכת אחרת על אותה אפליקציה של Meta |
-| `wa.webhook.other` | שדה שאינו `messages` או `account_update` — רק השם |
-| `wa.number.connected` · `wa.number.disconnected` | מסך 17: מנהל המערכת חיבר או ניתק את המספר (`actorId`) |
-| `wa.number.connect_failed` (warn) | החיבור נכשל מול Meta: `step` (exchange, inspect, phone-numbers), `kind`, `code` |
-| `wa.number.issue` (warn) | המספר עבר ל"תקלה": `issue` — הקוד שמסך 17 מתרגם להוראה (`whatsapp/connection-issue.ts`) |
-| `wa.number.sync_deferred` (warn) | הסנכרון שהחיבור מחייב נדחה — ינוסה שוב בבדיקה התקופתית, עד 24 שעות מהחיבור |
+| `wa.webhook.processed` | משלוח מהשירות פוענח: `pending`, `ignored`, `duplicates`, `unknownNumber`, `statuses`, `invalid` |
+| `wa.webhook.unknown_number` | הודעות למספר שאינו המספר שבסביבה. הנתיב דוחה מספר זר מראש (409), ולכן זה מירוץ מול החלפת המספר |
+| `wa.webhook.other` | שדה שאינו `messages` — רק השם |
+| `wa.number.activated` | המערכת ראתה את המספר שבסביבה בפעם הראשונה: מכאן נספרת הקליטה (§5.ה5 כלל 5), ובדיקה מיידית מול Meta תוזמנה |
+| `wa.number.issue` (warn) | המספר עבר ל"תקלה": `issue` — הקוד שמסך 17 מתרגם להוראה (`whatsapp/connection-issue.ts`). גם issue ב-Sentry, רק במעבר |
+| `wa.number.recovered` | "תקלה" חזרה ל"פעיל": `via` — הבדיקה התקופתית (`health`) או שליחה שהצליחה (`send`) |
 | `wa.health.unreachable` (warn) | הבדיקה התקופתית לא הגיעה ל-Meta — המצב לא השתנה, והפעימה לא נרשמה |
-| `wa.number.test_sent` | נשלחה הודעת בדיקה. מצב המסירה מתעדכן על השורה היוצאת מהסטטוסים של Meta |
 | `wa.intake.unit` | הוכרע דיווח: `size`, `outcome`, `shadow`, `latencySec` מההודעה האחרונה בו |
 | `wa.intake.transcribed` | הקלטות תומללו לפני הקיבוץ, כדי לבדוק אם נאמרה "תקלה" (`messages`) |
 | `wa.intake.draft_created` | נפתחה טיוטה מדיווח: `ticketId`, `outcome`, `messages`, `mediaCount`, `notFound`, `ambiguous` |
@@ -89,12 +86,12 @@
 | `wa.intake.exhausted` (error) | הודעות מיצו כיום של ניסיונות ונעצרו בלי הכרעה (`FAILED`) — issue ב-Sentry |
 | `wa.intake.extraction_unavailable` (warn) | החילוץ אינו זמין אחרי התקציב — טיוטה שתוכן ההודעות הוא התיאור שלה (EM-11). תשובה פגומה (`kind: malformed`) מקבלת קודם ניסיון אחד נוסף (§7 שורה 114). הסיבה נרשמת גם על ההודעה (`WaMessage.detail`; במייל `MailboxMessage.detail`), כי הלוג אינו נשמר בסביבת פיתוח |
 | `wa.intake.unit_changed` | הדיווח או השולח השתנו בין ההכרעה לכתיבה (`reason`: `unit` — הודעה שנמסרה באיחור; `sender` — הושבת, איבד את ההרשאה או עבר אתר) — לא נכתב דבר, וג׳וב מיידי מכריע מחדש |
-| `wa.intake.dropped` | הודעות שעוד המתינו אינן נקלטות, בלי עיבוד: המספר נותק (`IGNORED_DISABLED`), או שהשולח אינו מורשה עוד (`IGNORED_UNAUTHORIZED`) |
+| `wa.intake.dropped` | הודעות שעוד המתינו אינן נקלטות, בלי עיבוד: השולח אינו מורשה עוד (`IGNORED_UNAUTHORIZED`) |
 | `wa.intake.voice_unavailable` · `wa.intake.voice_too_large` (warn) | הקלטה שאי אפשר לתמלל — נחשבת בלי "תקלה" |
 | `wa.media.skipped` (warn) | קובץ שלא נכנס לטיוטה (פג אחרי 7 ימים, נדחה לגופו) — הסיבה על `WaMedia.skippedReason` |
 | `wa.reply.sent` | יצאה הודעה לשולח: `template`, `latencySec` מההודעה האחרונה בדיווח. מ-1.5 גם ההסבר החד-פעמי (`L10`) יוצא אחרי 90 שניות שקט (§7 שורה 117) |
 | `wa.reply.late` (warn) | הודעה לשולח יצאה אחרי יותר מחמש דקות — ההבטחה של §7 שורה 94 הופרה. מ-1.5 גם ההסבר החד-פעמי נספר |
-| `wa.reply.failed` (warn) | האישור לא נשלח ולא יישלח: החלון של 24 שעות נסגר (131047), המספר נותק, או שהניסיונות נגמרו |
+| `wa.reply.failed` (warn) | האישור לא נשלח ולא יישלח: החלון של 24 שעות נסגר (131047), או שהניסיונות נגמרו (למשל הרשאה שבוטלה ולא חודשה תוך יום) |
 | `wa.reply.skipped` (warn) | האישור דולג: הטיוטה שוגרה או נמחקה לפני שיצא (§7 שורה 77) — או מצב שלא היה אמור להיווצר, ואז גם Sentry |
 | `wa.sender.bsuid_conflict` (warn) | המזהה שוואטסאפ מצמידה לשולח כבר שמור על משתמש אחר — לא נדרס |
 
@@ -144,8 +141,8 @@ Logs בלבד, וה-stdout של הקונטיינר מציג רק את העליי
 | `email-intake-not-stuck` | אין `MailboxMessage` ב-PENDING מעל 30 דקות | הודעה שנקלטה ואיש לא הכריע בה, או תשובה שלא יצאה |
 | `email-intake-configured` | היכולת דלוקה בפרודקשן ⇒ יש טוקן Gmail ו-`GEMINI_API_KEY` | **תצורה שאינה מייצרת ג׳וב** — יכולת דלוקה שאינה יכולה לקרוא, או שכל מייל בה נוחת ב"החילוץ אינו זמין" |
 | `wa-intake-not-stuck` | אין `WaMessage` ב-PENDING מעל 30 דקות שמועד ההכרעה שלה עבר | הודעת וואטסאפ שאיש לא הכריע בה, או אישור שלא יצא |
-| `wa-webhook-buffer` | אין `WaWebhookEvent` שלא פוענח מעל 5 דקות | משלוח שנשמר והתור לא עיבד — העותק היחיד, כי אין API לשליפה חוזרת |
-| `wa-subscription-intact` | המספר המחובר אינו ב"תקלה", ופעימת `wa-health` < 13 שעות | **ניתוק שלא נודע לאיש.** הודעת הניתוק של Meta אינה מגיעה לכתובת שלנו (אפיון §7 שורה 109), ולכן ג׳וב `WA_HEALTH` בודק כל 6 שעות את המנוי, את המספר ואת הסנכרון, ומעביר ל"תקלה"; כאן — שהבדיקה רצה, ושאין תקלה פתוחה |
+| `wa-webhook-buffer` | אין `WaWebhookEvent` שלא פוענח מעל 5 דקות | משלוח שנשמר והתור לא עיבד — שירות הקליטה מקבל "ממתין" על ההודעות שבו כל עוד הוא לא פוענח |
+| `wa-number-healthy` | כשהוואטסאפ מוגדר: המספר שבסביבה אינו ב"תקלה", ופעימת `wa-health` < 13 שעות | **הרשאה שבוטלה ואיש אינו יודע.** Meta אינה מודיעה על טוקן שבוטל, ולכן ג׳וב `WA_HEALTH` קורא את המספר מ-Graph כל 6 שעות ומעביר ל"תקלה"; כאן — שהבדיקה רצה, ושאין תקלה פתוחה. "אין הודעות" אינו כשל: לילה ושבת |
 
 כל invariant שנכשל → issue נפרד (`fingerprint: ["watchdog", <name>]`).
 **אם התהליך עצמו מת** — ה-check-in נעצר, ו-Sentry מתריע על "missed" (‏interval

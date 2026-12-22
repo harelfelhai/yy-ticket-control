@@ -46,7 +46,7 @@ import {
   writeMedia,
 } from "./intake-draft";
 import type { Tx } from "./ticket-activity";
-import { type WaNumberRef, onExternalFailure, waApiForNumber } from "./wa-client";
+import { onExternalFailure, waApi } from "./wa-client";
 
 /**
  * ההכרעה על הדיווחים של שולח אחד בוואטסאפ (§2.7, §5.ה5), ובמצב live גם הביצוע:
@@ -132,7 +132,7 @@ type PendingRow = Prisma.WaMessageGetPayload<{ select: typeof PENDING_SELECT }>;
 
 interface Ctx {
   authorUserId: string;
-  number: WaNumberRef & { status: string };
+  number: { id: string };
   now: Date;
   mode: "shadow" | "live";
   deps: WaIntakeDeps;
@@ -174,7 +174,7 @@ export async function handleWaIntake(payload: WaIntakeJobPayload, deps: WaIntake
     select: {
       authorUserId: true,
       direction: true,
-      number: { select: { id: true, status: true, tokenCipher: true } },
+      number: { select: { id: true } },
     },
   });
   if (!anchor?.authorUserId || anchor.direction !== "INBOUND") return { kind: KIND, status: "missing" };
@@ -200,9 +200,6 @@ export async function handleWaIntake(payload: WaIntakeJobPayload, deps: WaIntake
     });
     return { kind: KIND, status: "deferred", reason: "backoff", nextAttemptAt: backoff };
   }
-
-  // מנהל המערכת ניתק את המספר: הודעות שעוד ממתינות אינן נקלטות (§7 שורה 103, מסך 17)
-  if (ctx.number.status === "DISCONNECTED") return dropAll(ctx, pending, "IGNORED_DISABLED");
 
   // השולח נבדק **לפני** התמלול: מי שהושבת או שההרשאה שלו בוטלה מאז שההודעה נרשמה
   // אינו מורשה עוד, וההקלטות שלו אינן מעובדות כלל (§7 שורה 95, §5.ה5 כלל 9)
@@ -551,14 +548,10 @@ async function scheduleHint(tx: Tx, ctx: Ctx, last: PendingRow, userId: string):
 }
 
 /**
- * כל מה שממתין מהשולח אינו נקלט, בלי קיבוץ ובלי עיבוד — המספר נותק, או שהשולח
- * אינו מורשה עוד. התוכן נמחק, כמו בכל הודעה שאינה נוגעת למערכת.
+ * כל מה שממתין מהשולח אינו נקלט, בלי קיבוץ ובלי עיבוד — השולח אינו מורשה עוד.
+ * התוכן נמחק, כמו בכל הודעה שאינה נוגעת למערכת.
  */
-async function dropAll(
-  ctx: Ctx,
-  pending: PendingRow[],
-  outcome: "IGNORED_DISABLED" | "IGNORED_UNAUTHORIZED",
-): Promise<WaIntakeOutcome> {
+async function dropAll(ctx: Ctx, pending: PendingRow[], outcome: "IGNORED_UNAUTHORIZED"): Promise<WaIntakeOutcome> {
   const ids = pending.map((row) => row.id);
   await db.$transaction(async (tx) => {
     await tx.waMessage.updateMany({
@@ -608,7 +601,7 @@ async function transcribeVoices(
 
       let transcript = "";
       try {
-        const api = await waApiForNumber(ctx.number, ctx.deps.api);
+        const api = waApi(ctx.deps.api);
         const download = await api.downloadMedia(media.waMediaId, { maxBytes: MAX_FILE_BYTES });
         if (download.ok) {
           transcript = normalizeText(await transcriber.transcribe(download.media.bytes, download.media.mimeType));
@@ -958,7 +951,7 @@ async function collectMedia(
       }
 
       try {
-        const api = await waApiForNumber(ctx.number, ctx.deps.api);
+        const api = waApi(ctx.deps.api);
         const download = await api.downloadMedia(media.waMediaId, { maxBytes: MAX_FILE_BYTES });
         if (!download.ok) {
           parts.push(skippedPart({ ...part, sizeBytes: download.sizeBytes }, declared.mimeType, declared.isMedia, "too-large"));

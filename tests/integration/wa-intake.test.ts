@@ -27,7 +27,7 @@ beforeEach(async () => {
   vi.stubEnv("WHATSAPP_INTAKE_PILOT_PHONES", "");
   numberId = (
     await db.waNumber.create({
-      data: { phoneNumberId: "300000000000002", wabaId: "1", displayPhone: "1", tokenCipher: "x", activatedAt: at(-3600 * SEC) },
+      data: { phoneNumberId: "300000000000002", displayPhone: "1", activatedAt: at(-3600 * SEC) },
     })
   ).id;
 });

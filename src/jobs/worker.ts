@@ -23,6 +23,7 @@ import {
   runDailyEscalation,
 } from "./handlers/escalation";
 import { ensureWaHealthScheduled, runWaHealth } from "./handlers/wa-health";
+import { ensureConfiguredWaNumber } from "@/lib/services/wa-number";
 import { runEmailIntake } from "./handlers/email";
 import { startEmailPoller } from "./email-poller";
 import type { FieldExtractor } from "@/lib/intake/extraction";
@@ -537,6 +538,10 @@ export function startWorker(): void {
     const now = new Date();
     await ensureDailyEscalationScheduled(now);
     await ensureDailyBackupScheduled(now);
+    // המספר שבסביבה נרשם בעלייה הראשונה שהוא מוגדר בה, ומשם נספרת הקליטה
+    // (§5.ה5 כלל 5). מספר חדש מתזמן בדיקה מיידית מול Meta, ולכן הוא לפני
+    // התזמון הקבוע: הבדיקה המיידית היא הג׳וב הממתין, וה-ensure לא יוסיף עוד אחד.
+    await ensureConfiguredWaNumber(now);
     await ensureWaHealthScheduled(now);
     // זריעת פעימות-לב בעלייה: בהפעלה ראשונה הג'וב היומי עדיין לא רץ,
     // וה-watchdog היה מתריע על "פעימה חסרה" על שווא.

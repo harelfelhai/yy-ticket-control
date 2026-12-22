@@ -191,6 +191,42 @@ function mediaRoutes(overrides: { info?: Route; download?: Route } = {}) {
   });
 }
 
+describe("getPhoneNumber — הבדיקה של מסך 17", () => {
+  const ID = "300000000000002";
+
+  it("בקשה אחת בטוקן של המערכת, עם השדות שהמסך מציג", async () => {
+    const { api, calls } = fakeGraph(() => ({
+      json: { id: ID, display_phone_number: "+972 55-251-3128", verified_name: "Y&Y אחזקה" },
+    }));
+    expect(await api.getPhoneNumber(ID)).toEqual({ id: ID, displayPhone: "+972 55-251-3128", verifiedName: "Y&Y אחזקה" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ method: "GET", authorization: "Bearer test-token" });
+    const url = new URL(calls[0]!.url);
+    expect(url.pathname).toBe(`/v25.0/${ID}`);
+    expect(url.searchParams.get("fields")).toBe("id,display_phone_number,verified_name");
+  });
+
+  it("בלי שם עסקי או בלי מספר מוצג — null ומחרוזת ריקה, לא שגיאה", async () => {
+    const { api } = fakeGraph(() => ({ json: { id: ID, verified_name: "" } }));
+    expect(await api.getPhoneNumber(ID)).toEqual({ id: ID, displayPhone: "", verifiedName: null });
+  });
+
+  it("טוקן שבוטל — auth; מספר שאינו קיים — not_found; תשובה בלי מזהה — permanent", async () => {
+    expect((await caught(fakeGraph(() => ({ status: 401, text: graphError(190) })).api.getPhoneNumber(ID))).kind).toBe("auth");
+    expect(
+      (await caught(fakeGraph(() => ({ status: 400, text: graphError(100, { error_subcode: 33 }) })).api.getPhoneNumber(ID))).kind,
+    ).toBe("not_found");
+    expect((await caught(fakeGraph(() => ({ json: { verified_name: "x" } })).api.getPhoneNumber(ID))).kind).toBe("permanent");
+  });
+
+  it("Meta אינה זמינה — חולף, כדי שהבדיקה לא תעביר ל\"תקלה\" על שווא", async () => {
+    expect((await caught(fakeGraph(() => ({ status: 503 })).api.getPhoneNumber(ID))).kind).toBe("transient");
+    expect((await caught(fakeGraph(() => ({ throws: new TypeError("fetch failed") })).api.getPhoneNumber(ID))).kind).toBe(
+      "transient",
+    );
+  });
+});
+
 describe("downloadMedia", () => {
   it("שתי קפיצות, והטוקן בשתיהן", async () => {
     const { api, calls } = mediaRoutes();

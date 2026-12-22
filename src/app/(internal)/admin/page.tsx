@@ -33,15 +33,12 @@ export default async function AdminHubPage() {
   const sites = await getOwnerOverview();
   const canManage = canManageAdmin(toViewer(user));
 
-  const cards: { href: string; label: string; document?: true }[] = [
+  const cards: { href: string; label: string }[] = [
     { href: "/admin/sites", label: he.admin.sites },
     { href: "/admin/users", label: he.admin.users },
     { href: "/admin/professionals", label: he.admin.professionals },
     { href: "/admin/domains", label: he.admin.domains },
-    // **טעינת מסמך מלאה** (`<a>`): ל-CSP של מסך 17 יש היתר ל-SDK של Meta שאין
-    // לשום מסך אחר, ו-CSP חל על המסמך — ניווט בצד הלקוח היה חוסם אותו בשקט
-    // (`FACEBOOK_SDK_PATHS` ב-`security-headers.ts`).
-    { href: "/admin/whatsapp", label: he.admin.whatsapp, document: true },
+    { href: "/admin/whatsapp", label: he.admin.whatsapp },
     // התגיות מנוהלות במסך הקיים (`/tags`) ולכן זהו קישור החוצה ולא מסך
     // נוסף — מקור אמת אחד. מאז שהקישור ירד מסרגל הניווט, זו גם הדרך
     // היחידה להגיע לרשימת התגיות בלי לעבור דרך פנייה מתויגת.
@@ -94,15 +91,9 @@ export default async function AdminHubPage() {
               const className = cardClasses("flex min-h-8 items-center font-semibold", { padding: "compact" });
               return (
                 <li key={card.href}>
-                  {card.document ? (
-                    <a href={card.href} className={className}>
-                      {card.label}
-                    </a>
-                  ) : (
-                    <Link href={card.href} className={className}>
-                      {card.label}
-                    </Link>
-                  )}
+                  <Link href={card.href} className={className}>
+                    {card.label}
+                  </Link>
                 </li>
               );
             })}

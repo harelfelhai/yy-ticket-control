@@ -376,7 +376,7 @@ describe("wa-intake-not-stuck — הודעת וואטסאפ שנשכחה", () =>
     const number =
       (await db.waNumber.findFirst()) ??
       (await db.waNumber.create({
-        data: { phoneNumberId: "1", wabaId: "1", displayPhone: "1", tokenCipher: "x", activatedAt: now },
+        data: { phoneNumberId: "1", displayPhone: "1", activatedAt: now },
       }));
     await db.waMessage.create({
       data: {

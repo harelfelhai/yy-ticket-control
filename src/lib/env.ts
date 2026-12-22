@@ -167,37 +167,30 @@ export const env = {
   },
 
   /**
-   * **הצד של Meta לקליטת הוואטסאפ (1.4)** — כול-או-כלום, או undefined.
+   * **המספר שהמערכת משרתת, וההרשאה שלה לשלוח ממנו** (אפיון 1.5, `docs/intake-relay.md`)
+   * — כול-או-כלום, או undefined.
    *
-   * `WHATSAPP_APP_SECRET` מאמת את החתימה של כל משלוח webhook, ו-
-   * `WHATSAPP_VERIFY_TOKEN` עונה לאימות של כתובת ה-webhook. בלי אחד מהם אין
-   * דרך לדעת שמשלוח בא מ-Meta, ולכן ה-route מחזיר 404 ואינו מקבל דבר — זה
-   * המצב בפיתוח ובבדיקות (`e2e/server-env.ts` מאפס את שניהם).
-   *
-   * `WHATSAPP_GRAPH_VERSION` — גרסת ה-Graph API בכל הקריאות, במקום אחד.
-   * ה-Dashboard מציג v26.0 ל-webhook; הקריאות נבדקו בספייק על v25.0.
+   * `WHATSAPP_PHONE_NUMBER_ID` הוא מספר הקליטה של העסק ב-Graph: את המספר מחזיק שירות
+   * הקליטה, והוא מעביר למערכת רק הודעות שהגיעו אליו. `WHATSAPP_ACCESS_TOKEN` הוא הטוקן
+   * של ה-system user של המערכת בתיק העסקי, לשליחת האישורים ולהורדת המדיה (§7 שורה 121).
+   * בלי אחד מהם המערכת אינה משתתפת בקליטה: ה-claims מחזירים מספר ריק, ומסך 17 אומר
+   * שהוואטסאפ לא הוגדר. זה המצב בפיתוח ובבדיקות (`e2e/server-env.ts` מאפס את הטוקן).
    */
-  whatsapp: () => {
-    const appSecret = optional("WHATSAPP_APP_SECRET");
-    const verifyToken = optional("WHATSAPP_VERIFY_TOKEN");
-    if (!appSecret || !verifyToken) return undefined;
-    return { appSecret, verifyToken, graphVersion: optional("WHATSAPP_GRAPH_VERSION") ?? "v25.0" };
+  whatsappNumber: (): { phoneNumberId: string; accessToken: string } | undefined => {
+    const phoneNumberId = optional("WHATSAPP_PHONE_NUMBER_ID");
+    const accessToken = optional("WHATSAPP_ACCESS_TOKEN");
+    if (!phoneNumberId || !accessToken) return undefined;
+    return { phoneNumberId, accessToken };
   },
 
   /**
-   * **חלון החיבור של Meta (Embedded Signup, מסך 17)** — כול-או-כלום, או undefined.
-   *
-   * `WHATSAPP_APP_ID` נדרש ל-SDK בדפדפן ולהחלפת הקוד בטוקן, ו-`WHATSAPP_CONFIG_ID`
-   * הוא הקונפיגורציה שבוחרת את סוג החיבור — המספר שנשאר באפליקציה בטלפון. שניהם
-   * **אינם סודות** (הדפדפן מקבל אותם), אבל הם מזהים, ולכן אינם בריפו הציבורי.
-   * בלעדיהם, או בלי `whatsapp()`, אין "חבר מספר": החלפת הקוד דורשת גם את הסוד.
+   * המספר בלבד, גם כשהטוקן חסר: מסך 17 מציג איזה מספר הוגדר, ואומר שההגדרה חסרה.
+   * כל מה שפונה ל-Meta או מקבל הודעות משתמש ב-`whatsappNumber()`.
    */
-  whatsappSignup: () => {
-    const appId = optional("WHATSAPP_APP_ID");
-    const configId = optional("WHATSAPP_CONFIG_ID");
-    if (!appId || !configId) return undefined;
-    return { appId, configId };
-  },
+  whatsappPhoneNumberId: (): string | undefined => optional("WHATSAPP_PHONE_NUMBER_ID"),
+
+  /** `WHATSAPP_GRAPH_VERSION` — גרסת ה-Graph API בכל הקריאות, במקום אחד */
+  whatsappGraphVersion: (): string => optional("WHATSAPP_GRAPH_VERSION") ?? "v25.0",
 
   /**
    * **הדגל שמפעיל את קליטת הוואטסאפ (1.4)** — באותם שני תנאים של המייל
@@ -205,8 +198,8 @@ export const env = {
    * פרודקשן או ויתור מפורש (`WHATSAPP_INTAKE_NONPROD=1`). מפתח שמעתיק את משתני
    * הפרודקשן לשרת הפיתוח אינו אמור להתחיל לקלוט — ובהמשך לענות — מהמספר העסקי.
    *
-   * כבוי: ה-webhook עדיין מאמת ורושם, וכל הודעה מקבלת `IGNORED_DISABLED` (§7
-   * שורה 103) — הודעה שהגיעה כשהקליטה כבויה אינה נקלטת גם בדיעבד.
+   * כבוי: ה-claims מחזירים רשימת שולחים ריקה, וכל הודעה שבכל זאת מגיעה מקבלת
+   * `IGNORED_DISABLED` וחוזרת לשירות הקליטה (`declined`).
    */
   whatsappIntakeEnabled: (): boolean =>
     optional("WHATSAPP_INTAKE_ENABLED") === "1" &&

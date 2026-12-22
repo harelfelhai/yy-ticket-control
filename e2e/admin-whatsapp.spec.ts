@@ -10,7 +10,7 @@ import { WA_OWNER, seedWhatsapp } from "./whatsapp-fixtures";
  * **הריצה מחזירה את המתג למצבו.** הבסיס משותף לשני המכשירים ולשאר החבילה,
  * ומתג שנשאר כבוי היה משנה את מצב מנהל ה-seed לכל spec שבא אחריו.
  *
- * בהמשך הקובץ: מסך 17 — חיבור המספר העסקי (W5).
+ * בהמשך הקובץ: מסך 17 — מסך המצב של הוואטסאפ (אפיון 1.5).
  */
 
 const LABEL = "רשאי לפתוח פניות בוואטסאפ";
@@ -57,89 +57,77 @@ test("WA-S12-01 — מתג הוואטסאפ דלוק כברירת מחדל, וכ
   await expect(dialog.getByRole("checkbox", { name: LABEL })).toBeChecked();
 });
 
-// ─────────────────────────────── מסך 17 — חיבור וואטסאפ ───────────────────────────────
+// ─────────────────────────────── מסך 17 — הוואטסאפ ───────────────────────────────
 
 /**
- * מסך 17 (אפיון 1.4, W5) מקצה לקצה — **בלי Meta**: `server-env.ts` מאפס את
- * `WHATSAPP_*`, ולכן אין "חבר מספר" והתבניות "לא זמינות". המצבים נזרעים בבסיס
- * (`seed-whatsapp.ts`), והזרימה מול Meta נבדקת ב-`tests/integration/wa-number.test.ts`.
- * הנוסחים כלשונם מהאפיון, מסך 17.
+ * מסך 17 (אפיון 1.5) מקצה לקצה — מסך מצב, **בלי Meta ובלי שירות קליטה**: שרת הבדיקות
+ * מוגדר עם המספר של הבדיקות ובלי טוקן (`server-env.ts`), ולכן הוא אינו פונה ל-Meta והמסך
+ * אומר שהוואטסאפ לא הוגדר. המצבים נזרעים בבסיס (`seed-whatsapp.ts`), והבדיקה מול Meta
+ * נבדקת ב-`tests/integration/wa-number.test.ts`. הנוסחים כלשונם מהאפיון, מסך 17 ומסך 1.
  */
-test.describe("מסך 17 — חיבור וואטסאפ", () => {
-  const CONFIRM = "הודעות למספר הזה לא ייקלטו עוד במערכת, וגם לא בדיעבד. לנתק?";
-
+test.describe("מסך 17 — הוואטסאפ", () => {
   test.afterAll(() => seedWhatsapp("clear"));
 
-  test("WA-S17-01 — מצב החיבור, השולחים שלא זוהו, הודעת הבדיקה, והתקלה במילים", async ({ page }) => {
+  test("WA-S17-01 — המספר, המצב, הקליטה, השולחים שלא זוהו, והתקלה במילים", async ({ page }) => {
     seedWhatsapp("connected");
     await loginAsAdmin(page);
 
-    // הכרטיס ברכזת הניהול הוא טעינת מסמך מלאה — ה-CSP של המסך שונה
     await page.goto("/admin");
-    await page.getByRole("link", { name: "חיבור וואטסאפ" }).click();
+    await page.getByRole("link", { name: "וואטסאפ", exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/whatsapp$/);
-    await expect(page.getByRole("heading", { level: 1, name: "חיבור וואטסאפ" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "וואטסאפ" })).toBeVisible();
 
+    // שרת הבדיקות בלי טוקן — המסך אומר זאת, ואינו נופל
+    await expect(page.getByText("הוואטסאפ עוד לא הוגדר בשרת. יש לפנות למפתח המערכת.")).toBeVisible();
     await expect(page.getByText("+972 50-000-0077")).toBeVisible();
-    await expect(page.getByText("מחובר", { exact: true })).toBeVisible();
+    await expect(page.getByText("פעיל", { exact: true })).toBeVisible();
     await expect(page.getByText("Y&Y אחזקה")).toBeVisible();
+
+    const detail = (label: string) => page.locator("p", { hasText: `${label}:` });
+    await expect(detail("ההודעה האחרונה משירות הקליטה")).not.toContainText("עוד לא הגיעה הודעה");
+    await expect(detail("השירות קרא לאחרונה את רשימת המשתמשים המורשים")).not.toContainText("עוד לא קרא");
+    await expect(detail("מצב הקליטה")).toContainText("כבויה");
     // שתיים ב-30 הימים האחרונים; הישנה מ-40 יום אינה נספרת (WA-21)
-    await expect(page.locator("p", { hasText: 'הודעות עם "תקלה" משולח שלא זוהה, ב-30 הימים האחרונים' })).toContainText("2");
-    await expect(page.getByText("נמסרה", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "שלח הודעת בדיקה" })).toBeVisible();
-    // אין Meta ב-E2E — שורה שמסבירה, לא מסך שנפל
-    await expect(page.getByText("לא ניתן לטעון את התבניות מ-Meta כרגע.")).toBeVisible();
+    await expect(detail('הודעות עם "תקלה" משולח שלא זוהה, ב-30 הימים האחרונים')).toContainText("2");
+
+    // מסך מצב: אין חיבור, ניתוק, תבניות או הודעת בדיקה (§7 שורה 120)
+    for (const name of ["נתק", "חבר מספר", "שלח הודעת בדיקה"]) {
+      await expect(page.getByRole("button", { name })).toHaveCount(0);
+    }
 
     seedWhatsapp("error");
     await page.reload();
     await expect(page.getByText("תקלה", { exact: true })).toBeVisible();
     await expect(
-      page.getByText("החיבור לטלפון העסקי נותק (האפליקציה בטלפון לא נפתחה כ-14 יום) — יש לחבר מחדש."),
+      page.getByText("ההרשאה של המערכת לשלוח מהמספר בוטלה או פגה — יש לפנות למפתח המערכת."),
     ).toBeVisible();
-    // הודעת בדיקה ותבניות — רק למספר מחובר
-    await expect(page.getByRole("button", { name: "שלח הודעת בדיקה" })).toHaveCount(0);
+
+    // המספר הוגדר והמערכת עוד לא ראתה אותו: המזהה, בלי מצב, ובלי הודעות
+    seedWhatsapp("clear");
+    await page.reload();
+    await expect(page.getByText("300000000000077")).toBeVisible();
+    await expect(page.getByText("פעיל", { exact: true })).toHaveCount(0);
+    await expect(detail("ההודעה האחרונה משירות הקליטה")).toContainText("עוד לא הגיעה הודעה");
+    await expect(detail("השירות קרא לאחרונה את רשימת המשתמשים המורשים")).toContainText("עוד לא קרא");
   });
 
-  test("WA-S17-03 — נתק: האישור בנוסח האפיון; ביטול אינו משנה דבר", async ({ page }) => {
-    seedWhatsapp("connected");
-    await loginAsAdmin(page);
-    await page.goto("/admin/whatsapp");
-
-    const prompts: string[] = [];
-    page.once("dialog", (dialog) => {
-      prompts.push(dialog.message());
-      void dialog.dismiss();
-    });
-    await page.getByRole("button", { name: "נתק" }).click();
-    await expect.poll(() => prompts).toEqual([CONFIRM]);
-    await expect(page.getByText("מחובר", { exact: true })).toBeVisible();
-
-    page.once("dialog", (dialog) => void dialog.accept());
-    await page.getByRole("button", { name: "נתק" }).click();
-    await expect(page.getByText("מנותק", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "נתק" })).toHaveCount(0);
-    // מנותק, ובלי תצורה של Meta — אין כפתור חיבור, ונאמר למה
-    await expect(page.getByText("החיבור לוואטסאפ עוד לא הוגדר בשרת. יש לפנות למפתח המערכת.")).toBeVisible();
-  });
-
-  test("WA-S1-02 — באנר בראש הלוח: למנהל המערכת, רק כשהחיבור נפל, והקישור טוען את מסך 17", async ({
+  test("WA-S1-02 — באנר בראש הלוח: למנהל המערכת, רק כשהוואטסאפ בתקלה, והקישור מוביל למסך 17", async ({
     page,
     browser,
   }) => {
-    const BANNER = "הוואטסאפ אינו מחובר — הודעות לא נקלטות.";
+    const BANNER = "הוואטסאפ בתקלה — המערכת אינה יכולה לענות מהמספר.";
     seedWhatsapp("error");
     await loginAsAdmin(page);
     await page.goto("/board");
     const banner = page.getByRole("status").filter({ hasText: BANNER });
     await expect(banner).toBeVisible();
-    const link = banner.getByRole("link", { name: "לחיבור" });
+    const link = banner.getByRole("link", { name: "לפרטים" });
     await expect(link).toHaveAttribute("href", "/admin/whatsapp");
-    // טעינת מסמך מלאה: ה-CSP של מסך 17 — היחיד שמתיר את ה-SDK — חל עליו
-    const [response] = await Promise.all([page.waitForResponse(/\/admin\/whatsapp$/), link.click()]);
-    expect(response.headers()["content-security-policy"]).toContain("https://connect.facebook.net");
+    await link.click();
+    await expect(page).toHaveURL(/\/admin\/whatsapp$/);
     await expect(page.getByText("תקלה", { exact: true })).toBeVisible();
 
-    // בעלים — אין באנר, גם כשהחיבור נפל
+    // בעלים — אין באנר, גם בתקלה
     const context = await browser.newContext();
     const owner = await context.newPage();
     await owner.goto("/login");
@@ -150,19 +138,19 @@ test.describe("מסך 17 — חיבור וואטסאפ", () => {
     await expect(owner.getByText(BANNER)).toHaveCount(0);
     await context.close();
 
-    // חיבור תקין — אין באנר: חיווי קבוע מלמד להפסיק לקרוא אותו
+    // "פעיל" — אין באנר: חיווי קבוע מלמד להפסיק לקרוא אותו
     seedWhatsapp("connected");
     await page.goto("/board");
     // הלוח מרונדר בשרת: אחרי goto התוכן כבר שם, והיעדר הבאנר הוא תשובה ולא מרוץ
     await expect(page.getByText(BANNER)).toHaveCount(0);
   });
 
-  test("ה-CSP מתיר את ה-SDK של Meta במסך 17 בלבד", async ({ page }) => {
+  test("אין סקריפט חיצוני: ה-CSP של מסך 17 כמו בשאר המערכת", async ({ page }) => {
     await loginAsAdmin(page);
     const screen = await page.goto("/admin/whatsapp");
-    expect(screen?.headers()["content-security-policy"]).toContain("https://connect.facebook.net");
     const hub = await page.goto("/admin");
-    expect(hub?.headers()["content-security-policy"]).not.toContain("facebook");
+    expect(screen?.headers()["content-security-policy"]).not.toContain("facebook");
+    expect(screen?.headers()["content-security-policy"]).toBe(hub?.headers()["content-security-policy"]);
   });
 
   test("WA-S17-01 — מנהל מערכת בלבד: בעלים מוחזר ללוח, ואין לו כרטיס ברכזת", async ({ browser }) => {
@@ -178,7 +166,7 @@ test.describe("מסך 17 — חיבור וואטסאפ", () => {
     await page.goto("/admin/whatsapp");
     await expect(page).toHaveURL(/\/board$/);
     await page.goto("/admin");
-    await expect(page.getByRole("link", { name: "חיבור וואטסאפ" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "וואטסאפ", exact: true })).toHaveCount(0);
     await context.close();
   });
 });
