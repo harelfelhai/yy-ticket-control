@@ -33,6 +33,14 @@ function isProductionEnv(): boolean {
 /** אורך מינימלי למפתח הצפנת העוגייה. iron-session דורש 32 תווים לפחות. */
 const SESSION_SECRET_MIN_LENGTH = 32;
 
+/** ההגדרה של ה-API לשירות הקליטה (`env.intakeApi`) */
+export interface IntakeApiConfig {
+  /** null — חסר בהגדרה: כל בקשה נענית ב-500 */
+  audience: string | null;
+  /** המיילים של ה-service accounts המורשים, באותיות קטנות */
+  callers: string[];
+}
+
 export const env = {
   databaseUrl: () => required("DATABASE_URL"),
 
@@ -138,6 +146,24 @@ export const env = {
 
     // Set: פסיק כפול או אותה כתובת פעמיים הם שגיאת הקלדה, לא שני שולחים.
     return [...new Set(raw.split(",").map(normalizeEmail).filter(Boolean))];
+  },
+
+  /**
+   * **ה-API לשירות הקליטה של העסק** (`docs/intake-relay.md`, אפיון 1.5) — undefined
+   * כשהדגל כבוי, ואז כל נתיב ב-`/api/intake/v1` מחזיר 404.
+   *
+   * `INTAKE_API_AUDIENCE` הוא כתובת הבסיס של המערכת בדיוק כמו שהשירות מבקש אותה: ה-aud
+   * של טוקן הזהות. חסר — כל בקשה נענית ב-500, כי הגדרה שגויה אינה אישור.
+   * `INTAKE_API_CALLERS` — ה-service accounts שרשאים לקרוא, מופרדים בפסיקים.
+   */
+  intakeApi: (): IntakeApiConfig | undefined => {
+    if (optional("INTAKE_API_ENABLED") !== "1") return undefined;
+    const audience = optional("INTAKE_API_AUDIENCE")?.trim().replace(/\/+$/, "") || null;
+    const callers = (optional("INTAKE_API_CALLERS") ?? "")
+      .split(",")
+      .map(normalizeEmail)
+      .filter((entry) => entry.includes("@"));
+    return { audience, callers: [...new Set(callers)] };
   },
 
   /**
