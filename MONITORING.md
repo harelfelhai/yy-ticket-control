@@ -69,6 +69,14 @@
 
 | אירוע | מה הוא אומר |
 |---|---|
+| `intake.relay.claims` | שירות הקליטה קרא את רשימת השולחים: `caller`, `mode`, `configured`, `senders`. כל קריאה גם פעימה (`intake-claims`), ומסך 17 מציג מתי הייתה האחרונה |
+| `intake.relay.received` | צרור חדש נשמר ביומן וממתין להכרעה: `burstId` (המזהה של השירות), `retryAfterSec`. נרשם רק בשאלה הראשונה על הצרור |
+| `intake.relay.decided` | ענינו לשירות על צרור: `burstId`, `mode`, `messages`, `claimed`, `declined`. אחרי הכרעה השירות מפסיק לשאול, ולכן בדרך כלל פעם אחת לצרור. צרור שמוכרע כבר בפענוח (שולח לא מורשה, קליטה כבויה) מגיע לכאן בלי `received` |
+| `intake.relay.wrong_number` (warn) | צרור למספר שאינו המספר שבסביבה, או כשהמספר או הטוקן חסרים: 409, ושום דבר לא נרשם. **הגדרה שגויה באחד הצדדים**, לא עומס |
+| `intake.relay.invalid` (warn) | הגוף עבר את החוזה, אבל אינו במבנה של Meta או שאין בו מה שהנתיב מקבל (`route: statuses` בנתיב הסטטוסים): 400 |
+| `intake.relay.statuses` | מצב מסירה שהשירות העביר: `applied` (הוחל על הודעה שהמערכת שלחה), `ignored` (לא שלה, או מספר אחר) |
+| `intake_api.refused` (warn) | בקשה ל-`/api/intake/v1` נדחתה: `reason` (`no_token`, `invalid_token`, `unverified_email`, `unknown_caller`, `misconfigured`), `path`. הטוקן אינו נרשם לעולם. 404 של דגל כבוי אינו נרשם |
+| `intake_api.invalid_body` (warn) | גוף שאינו JSON או שאינו לפי החוזה: 400. `issues` (עד חמש), `count`. 400 אומר לשירות "אל תנסה שוב", ולכן כל אירוע כזה הוא באג באחד הצדדים |
 | `wa.webhook.processed` | משלוח מהשירות פוענח: `pending`, `ignored`, `duplicates`, `unknownNumber`, `statuses`, `invalid` |
 | `wa.webhook.unknown_number` | הודעות למספר שאינו המספר שבסביבה. הנתיב דוחה מספר זר מראש (409), ולכן זה מירוץ מול החלפת המספר |
 | `wa.webhook.other` | שדה שאינו `messages` — רק השם |
@@ -228,7 +236,7 @@ Logs בלבד, וה-stdout של הקונטיינר מציג רק את העליי
   שכדאי לבדוק; כמה בשבוע הם בעיה.
 - **`wa.reply.sent{latencySec}`** — ההתפלגות לאורך זמן, לא רק החריגות. מ-1.5 ההסבר החד-פעמי (`L10`)
   נכלל בה: הוא מוכרע באותו חלון של 90 שניות כמו כל דיווח (§7 שורה 117).
-- **במצב shadow (W9) אין אישורים.** שם הנתון הוא `wa.intake.unit{latencySec}`, וכמה
+- **במצב shadow אין אישורים** (כך מתחיל החיבור לשירות הקליטה, שלב R3). שם הנתון הוא `wa.intake.unit{latencySec}`, וכמה
   דיווחים מגיעים באותה דקה — מזה אפשר להעריך לפני ההדלקה.
 - **משתמש שאומר שלא קיבל אישור**, או שקיבל אותו באיחור.
 

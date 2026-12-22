@@ -205,10 +205,22 @@ export async function findSender(message: Pick<WaInboundMessage, "waId" | "bsuid
     await rememberBsuid(byPhone.id, message.bsuid);
   }
 
-  if (!user.active || !user.whatsappIntakeEnabled) return { kind: "unauthorized" };
-  const pilot = env.whatsappPilotPhones();
-  if (pilot.length > 0 && !pilot.includes(user.phone)) return { kind: "unauthorized" };
+  if (!isAuthorizedSender(user, env.whatsappPilotPhones())) return { kind: "unauthorized" };
   return { kind: "user", userId: user.id };
+}
+
+/**
+ * **מי רשאי לפתוח פניות בוואטסאפ** (§3.7): משתמש פעיל שהמתג שלו דלוק, ובתוך הפיילוט
+ * כשהוא מוגדר. מקור אחד לשני השימושים: הזיהוי של הודעה (`findSender`) ורשימת השולחים
+ * שהמערכת מפרסמת לשירות הקליטה (`wa-relay.ts`). שתי גרסאות של הכלל היו נפרדות בשקט,
+ * והשירות היה מעביר הודעות שהמערכת דוחה, או מחזיק אצלו הודעות שהיא הייתה קולטת.
+ */
+export function isAuthorizedSender(
+  user: { phone: string; active: boolean; whatsappIntakeEnabled: boolean },
+  pilotPhones: readonly string[],
+): boolean {
+  if (!user.active || !user.whatsappIntakeEnabled) return false;
+  return pilotPhones.length === 0 || pilotPhones.includes(user.phone);
 }
 
 /** שומר את המזהה על המשתמש. מזהה שכבר שייך למשתמש אחר אינו נדרס — רק נרשם. */

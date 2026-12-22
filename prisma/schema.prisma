@@ -941,7 +941,7 @@ model WaMessage {
   @@index([contextWamid])
   @@index([threadId, createdAt])
   @@index([outcome, receivedAt])
-  // מסך 17: ההודעה האחרונה שהתקבלה, והודעת הבדיקה האחרונה שנשלחה
+  // מסך 17: ההודעה האחרונה שהגיעה מהשירות (`getWhatsappScreen`)
   @@index([numberId, direction, createdAt])
 }
 
