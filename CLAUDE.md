@@ -22,7 +22,8 @@ Railway (בלי כרטיס, $1 שימוש בחודש), **לצורכי פיתוח
   migrate`), וזה טרם נעשה — ראו `docs/deployment-status.md`.
 - **מדיה** על volume (`/app/.localmedia`, `MEDIA_STORAGE=local`), לא ב-R2. **גיבוי לילי**
   לדיסק הקונטיינר (`BACKUP_STORAGE=local`), נמחק בכל פריסה. **אין Gemini**: תמלול ו-OCR
-  מדולגים. קליטת מייל ו-WhatsApp כבויות. שליחת מייל דרך Gmail API **פעילה** — התראות
+  מדולגים. קליטת מייל כבויה. WhatsApp מחובר מ-22.12.2026 ל-staging של yy-intake, במצב צל,
+  ועוד אינו משתתף בקליטה (`docs/deployment-status.md` § הוואטסאפ). שליחת מייל דרך Gmail API **פעילה** — התראות
   יוצאות באמת, לכתובות שבבסיס.
 - **הנתונים חדשים**: הבסיס נזרע בעליית השרת (`SEED_ON_BOOT=1`): מנהל אחד — טוביה,
   `tuvya@yoram-yoel.co.il` (מ-`SEED_ADMIN_EMAIL`/`SEED_ADMIN_NAME`), טלפון `0500000000`,
