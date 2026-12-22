@@ -25,7 +25,7 @@
     "db:down": "node scripts/local-db.mjs stop",
     "db:reset": "node scripts/local-db.mjs reset",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
+    "db:deploy": "tsx scripts/wait-for-db.mts && prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "db:restore": "tsx scripts/restore-backup.ts",
     "load-test": "tsx scripts/load-test.ts",
