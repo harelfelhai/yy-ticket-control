@@ -1,22 +1,24 @@
 /**
  * קיבוץ הודעות רצופות של שולח אחד לדיווחים (אפיון §2.7 שלב 1, §5.ה5 כלל 6,
- * §7 שורה 93). **פונקציה טהורה**: גם "עכשיו" הוא פרמטר, כך שכל שורה בכלל היא
+ * §7 שורה 117). **פונקציה טהורה**: גם "עכשיו" הוא פרמטר, כך שכל שורה בכלל היא
  * מקרה בבדיקת טבלה.
  *
  * בצ'אט דיווח מגיע בכמה הודעות — תמונה, עוד תמונה, ורק אחריהן "תקלה בדירה
  * 12". לכן ההחלטה אינה על הודעה אלא על **דיווח**, והיא מתקבלת כשהשולח מפסיק
  * לכתוב:
  *
- * - **90 שניות שקט**, כשיש בדיווח את המילה או תגובה (Reply) — זה סימן שהוא
- *   שלם.
- * - **עד 10 דקות מההודעה הראשונה** בלעדיהן — כדי שהמילה תוכל להגיע אחרי
- *   התמונות. אחרי התקרה מכריעים בכל מקרה; הודעה בלי מילה ובלי תגובה פשוט
- *   אינה נקלטת.
+ * - **90 שניות שקט**, בכל דיווח, גם בלי "תקלה" (אפיון 1.5, §7 שורה 117). זה החלון
+ *   של שירות הקליטה, שמעביר את ההודעות למערכת (`docs/intake-relay.md`). עד 1.5
+ *   דיווח בלי המילה חיכה לתקרה, כדי שהמילה תוכל להגיע אחרי התמונות. מאז שהמספר
+ *   משמש גם לקליטת מסמכים, ההמתנה הזו הייתה מעכבת בעשר דקות כל תעודת משלוח
+ *   שנשלחה עם טקסט. המחיר: "תקלה" שנשלחה אחרי שקט של יותר מ-90 שניות אינה מצרפת
+ *   את מה שנשלח לפניה.
+ * - **עד 10 דקות מההודעה הראשונה**, גם כשהשולח ממשיך לכתוב.
  * - **תגובה מתחילה דיווח משלה**, כי היא שייכת לטיוטה אחרת (§5.ה5 כלל 6).
  *   הודעות שמגיעות מיד אחריה בלי ציטוט ("…ועוד תמונה") מצטרפות אליה.
  */
 
-/** שקט שאחריו דיווח שיש בו מילה או תגובה מוכרע */
+/** שקט שאחריו דיווח מוכרע */
 export const BURST_QUIET_MS = 90_000;
 
 /** התקרה לדיווח, מההודעה הראשונה בו */
@@ -93,17 +95,12 @@ export function planBurst(messages: readonly BurstMessage[], now: Date): BurstPl
 function startsNewUnit(current: OpenUnit, message: BurstMessage, at: number): boolean {
   if (message.contextWamid) return true;
   if (at - current.first > BURST_CEILING_MS) return true;
-  return closable(current) && at - current.last > BURST_QUIET_MS;
+  return at - current.last > BURST_QUIET_MS;
 }
 
-/** דיווח שיש בו מילה או תגובה נסגר בשקט; בלעדיהן — רק בתקרה */
-function closable(unit: OpenUnit): boolean {
-  return unit.keyword || unit.contextWamid !== null;
-}
-
+/** מתי הדיווח מוכרע: שקט אחרי ההודעה האחרונה, ולא אחרי התקרה */
 function dueAt(unit: OpenUnit): number {
-  const ceiling = unit.first + BURST_CEILING_MS;
-  return closable(unit) ? Math.min(unit.last + BURST_QUIET_MS, ceiling) : ceiling;
+  return Math.min(unit.last + BURST_QUIET_MS, unit.first + BURST_CEILING_MS);
 }
 
 function toUnit(unit: OpenUnit): BurstUnit {

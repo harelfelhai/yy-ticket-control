@@ -165,10 +165,9 @@ export async function sendWaReply({ waMessageId }: WaReplyJobPayload, deps: WaRe
 
   logInfo("wa.reply.sent", { waMessageId: outbound.id, ticketId: ticket?.id ?? null, template: composed.template, latencySec });
   // ההבטחה נמדדת ולא מוצהרת: בלי הלוג הזה החמרה הדרגתית לא הייתה נראית (MONITORING.md).
-  // היא חלה על אישור של דיווח (§7 שורה 94). ההסבר החד-פעמי עונה להודעה בלי "תקלה",
-  // שמוכרעת רק בתקרה של 10 דקות (§7 שורה 93) — אצלו "איחור" הוא התכנון, ורישום שלו
-  // היה הופך את האות לרעש קבוע
-  if (kind !== "HINT" && latencySec !== null && latencySec > LATE_REPLY_SEC) {
+  // היא חלה על כל הודעה שעונה לשולח, וגם על ההסבר החד-פעמי: מאז 1.5 גם הודעה בלי
+  // "תקלה" מוכרעת אחרי 90 שניות שקט (§7 שורה 117), ולא בתקרה של 10 דקות
+  if (latencySec !== null && latencySec > LATE_REPLY_SEC) {
     logWarn("wa.reply.late", { waMessageId: outbound.id, ticketId: ticket?.id ?? null, latencySec, limitSec: LATE_REPLY_SEC });
   }
   return { kind: KIND, status: "sent", template: composed.template, latencySec };

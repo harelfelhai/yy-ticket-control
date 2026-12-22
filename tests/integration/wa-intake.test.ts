@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { JOB_TYPES } from "@/jobs/types";
 import { db } from "@/lib/db";
 import { handleWaIntake } from "@/lib/services/wa-intake";
-import { BURST_CEILING_MS, BURST_QUIET_MS } from "@/lib/whatsapp/burst";
+import { BURST_QUIET_MS } from "@/lib/whatsapp/burst";
 import { resetDb } from "../helpers/reset-db";
 
 /**
@@ -93,26 +93,42 @@ describe("WA-02 — דיווח אחד מהודעות רצופות, ומתי מכ
     expect(jobs[0]?.runAt).toEqual(at(BURST_QUIET_MS));
   });
 
-  it("תמונות ואחריהן \"תקלה\" כעבור שלוש דקות: דיווח אחד שכולל את התמונות", async () => {
+  it("תמונות ואחריהן \"תקלה\" ברצף: דיווח אחד שכולל את התמונות", async () => {
+    const user = await makeUser();
+    await pending(user.id, 0, null);
+    await pending(user.id, 20 * SEC, null);
+    const last = await pending(user.id, 100 * SEC, "תקלה בדירה 12");
+
+    const result = await handleWaIntake({ waMessageId: last.id }, { now: at(100 * SEC + BURST_QUIET_MS) });
+    expect(result).toMatchObject({ units: [{ size: 3, outcome: "DRAFT_CREATED" }] });
+    expect(await db.waMessage.count({ where: { outcome: "DRAFT_CREATED" } })).toBe(3);
+  });
+
+  it("\"תקלה\" אחרי שקט ארוך: התמונות שלפניה הוכרעו לבד ואינן בטיוטה (§7 שורה 117)", async () => {
     const user = await makeUser();
     await pending(user.id, 0, null);
     await pending(user.id, 20 * SEC, null);
     const last = await pending(user.id, 180 * SEC, "תקלה בדירה 12");
 
     const result = await handleWaIntake({ waMessageId: last.id }, { now: at(180 * SEC + BURST_QUIET_MS) });
-    expect(result).toMatchObject({ units: [{ size: 3, outcome: "DRAFT_CREATED" }] });
-    expect(await db.waMessage.count({ where: { outcome: "DRAFT_CREATED" } })).toBe(3);
+    expect(result).toMatchObject({
+      units: [
+        { size: 2, outcome: "IGNORED_NO_KEYWORD" },
+        { size: 1, outcome: "DRAFT_CREATED" },
+      ],
+    });
+    expect(await db.waMessage.count({ where: { outcome: "DRAFT_CREATED" } })).toBe(1);
   });
 
-  it("בלי המילה: מחכים לתקרה, ואז IGNORED_NO_KEYWORD — והתוכן נמחק", async () => {
+  it("בלי המילה: מוכרע אחרי 90 שניות שקט, IGNORED_NO_KEYWORD — והתוכן נמחק", async () => {
     const user = await makeUser();
     const row = await pending(user.id, 0, "מתי אתה מגיע?");
 
-    expect(await handleWaIntake({ waMessageId: row.id }, { now: at(5 * 60 * SEC) })).toMatchObject({
+    expect(await handleWaIntake({ waMessageId: row.id }, { now: at(BURST_QUIET_MS - SEC) })).toMatchObject({
       units: [],
-      waitUntil: at(BURST_CEILING_MS),
+      waitUntil: at(BURST_QUIET_MS),
     });
-    await handleWaIntake({ waMessageId: row.id }, { now: at(BURST_CEILING_MS) });
+    await handleWaIntake({ waMessageId: row.id }, { now: at(BURST_QUIET_MS) });
     expect(await db.waMessage.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
       state: "DONE",
       outcome: "IGNORED_NO_KEYWORD",

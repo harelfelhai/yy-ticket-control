@@ -206,7 +206,7 @@ describe("W7 — ההודעות על תגובה, וההסבר החד-פעמי", 
     expect(api.sent[0]).toMatchObject({ contextWamid: "wamid.LAST" });
   });
 
-  it("§7 שורה 113 — אישור של דיווח אחרי יותר מחמש דקות נרשם כאיחור; ההסבר, שיוצא בתקרה של 10 דקות בכוונה, לא", async () => {
+  it("§7 שורות 113, 117 — כל הודעה אחרי יותר מחמש דקות נרשמת כאיחור, גם ההסבר החד-פעמי", async () => {
     const warn = vi.spyOn(log, "logWarn");
     try {
       const late = await decided({ outcome: "DRAFT_CREATED", receivedAt: new Date(NOW.getTime() - 400_000) });
@@ -221,7 +221,8 @@ describe("W7 — ההודעות על תגובה, וההסבר החד-פעמי", 
         template: "L10",
         latencySec: 614,
       });
-      expect(warn).not.toHaveBeenCalledWith("wa.reply.late", expect.anything());
+      // מאז 1.5 ההסבר מוכרע אחרי 90 שניות שקט כמו כל דיווח, ולכן 614 שניות הן איחור
+      expect(warn).toHaveBeenCalledWith("wa.reply.late", expect.objectContaining({ latencySec: 614 }));
     } finally {
       warn.mockRestore();
     }
