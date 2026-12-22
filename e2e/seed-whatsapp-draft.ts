@@ -74,13 +74,10 @@ async function main(): Promise<void> {
     where: { phoneNumberId: WA_DRAFT_NUMBER_ID },
     create: {
       phoneNumberId: WA_DRAFT_NUMBER_ID,
-      wabaId: "200000000000088",
       displayPhone: "+972 50-000-0088",
-      tokenCipher: null,
       activatedAt: minutesAgo(60 * 24 * 60),
-      connectedAt: minutesAgo(60 * 24 * 60),
     },
-    update: { status: "CONNECTED", connectedAt: minutesAgo(60 * 24 * 60) },
+    update: { status: "CONNECTED" },
   });
   let seq = 0;
   const row = (data: Record<string, unknown>) =>

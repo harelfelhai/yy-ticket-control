@@ -6,7 +6,6 @@ import { captureError, logInfo, logWarn } from "@/lib/observability/log";
 import { BURST_QUIET_MS } from "@/lib/whatsapp/burst";
 import { type SenderMatch, cheapDecision } from "@/lib/whatsapp/decision";
 import { phoneFromWaId } from "@/lib/whatsapp/phone";
-import { applyAccountUpdate } from "./wa-number";
 import {
   type WaInboundMessage,
   type WaStatusUpdate,
@@ -16,19 +15,19 @@ import {
 } from "@/lib/whatsapp/webhook";
 
 /**
- * קליטת משלוח webhook של וואטסאפ — **לאשר מהר, להכריע בתור, לא לאבד.**
+ * קליטת משלוח של וואטסאפ — **לשמור קודם, להכריע בתור, לא לאבד.**
  *
- * שני שלבים, ובכוונה:
+ * המשלוח מגיע משירות הקליטה של העסק (`docs/intake-relay.md`): אובייקט ה-webhook
+ * של Meta כמו שהגיע אליו. שני שלבים, ובכוונה:
  *
- * 1. **ה-route** (`recordWebhookEvent`): הגוף הגולמי נשמר וג׳וב `WA_EVENT`
- *    נוצר, בטרנזאקציה אחת — ורק אז 200. ל-Cloud API אין דרך לשלוף הודעה
- *    שכבר נמסרה, ולכן המשלוח הוא העותק היחיד; כשל בשמירה מחזיר 500, ו-Meta
- *    מנסה שוב עד שבעה ימים.
- * 2. **הג׳וב** (`processWebhookEvent`): פענוח, שורה ביומן לכל הודעה (`wamid`
- *    ייחודי — משלוח כפול נרשם פעם אחת), ו**ההכרעות הזולות** כבר כאן: קליטה
- *    כבויה, לפני החיבור, שולח שאינו מורשה, סוג שאינו נקלט. שורה שהוכרעה כך
- *    נשמרת בלי תוכן ובלי ג׳וב. השאר — הודעות של משתמשים מורשים — ממתינות
- *    לקיבוץ לדיווחים (`wa-intake.ts`).
+ * 1. **הרישום** (`recordWebhookEvent`): הגוף נשמר וג׳וב `WA_EVENT` נוצר, בטרנזאקציה
+ *    אחת. כשל בשמירה מחזיר לשירות שגיאה, והשירות שואל שוב: הוא מחזיק בהודעה עד
+ *    שיש עליה הכרעה.
+ * 2. **הפענוח** (`processWebhookEvent`): שורה ביומן לכל הודעה (`wamid` ייחודי —
+ *    משלוח כפול נרשם פעם אחת), ו**ההכרעות הזולות** כבר כאן: קליטה כבויה, לפני
+ *    ההפעלה, שולח שאינו מורשה, סוג שאינו נקלט. שורה שהוכרעה כך נשמרת בלי תוכן
+ *    ובלי ג׳וב. השאר — הודעות של משתמשים מורשים — ממתינות לקיבוץ לדיווחים
+ *    (`wa-intake.ts`). הנתיב מריץ את הפענוח מיד, והג׳וב הוא הגיבוי.
  *
  * **ה-wamid מכיל את הטלפון של השולח** (base64), ולכן אינו נרשם בלוגים —
  * רק המזהה הפנימי של השורה.
@@ -54,8 +53,6 @@ export interface WaEventCounts {
   unknownNumber: number;
   statuses: number;
   invalid: number;
-  /** אירועי חשבון שחלו על המספר שלנו (ניתוק מהטלפון) */
-  accountEvents: number;
 }
 
 export type WaEventOutcome = { kind: "wa-event" } & (
@@ -102,7 +99,6 @@ export async function processWebhookEvent(
     unknownNumber: 0,
     statuses: 0,
     invalid: 0,
-    accountEvents: 0,
   };
   const numbers = await loadNumbers(items);
   const invalidReasons: string[] = [];
@@ -126,10 +122,6 @@ export async function processWebhookEvent(
           counts.unknownNumber += 1;
         }
         break;
-      case "account":
-        // הודעת ניתוק של Meta — כשהיא בכל זאת מגיעה (§7 שורה 109)
-        if ((await applyAccountUpdate(item.account)) === "applied") counts.accountEvents += 1;
-        break;
       case "other":
         logInfo("wa.webhook.other", { field: item.field, webhookEventId: event.id });
         break;
@@ -141,7 +133,7 @@ export async function processWebhookEvent(
   }
 
   if (counts.unknownNumber > 0) {
-    // מספר של מערכת אחרת על אותה אפליקציה של Meta — לא תקלה, אבל כדאי לדעת
+    // הנתיב דוחה מראש מספר שאינו שלנו, ולכן כאן זה מירוץ מול החלפת המספר בסביבה
     logInfo("wa.webhook.unknown_number", { webhookEventId: event.id, count: counts.unknownNumber });
   }
   if (invalidReasons.length > 0) {
@@ -150,11 +142,6 @@ export async function processWebhookEvent(
       level: "warning",
       tags: { webhookEventId: event.id },
     });
-  }
-
-  const touched = [...numbers.values()].map((number) => number.id);
-  if (touched.length > 0) {
-    await db.waNumber.updateMany({ where: { id: { in: touched } }, data: { lastWebhookAt: now } });
   }
 
   // הגוף מאופס רק כשכל פריט עובד: תוכן של שיחות שלא נקלטו אינו נשמר אצלנו.
@@ -173,7 +160,6 @@ export async function processWebhookEvent(
 
 interface KnownNumber {
   id: string;
-  status: string;
   activatedAt: Date;
 }
 
@@ -187,7 +173,7 @@ async function loadNumbers(items: readonly WebhookItem[]): Promise<Map<string, K
   if (ids.size === 0) return new Map();
   const rows = await db.waNumber.findMany({
     where: { phoneNumberId: { in: [...ids] } },
-    select: { id: true, phoneNumberId: true, status: true, activatedAt: true },
+    select: { id: true, phoneNumberId: true, activatedAt: true },
   });
   return new Map(rows.map((row) => [row.phoneNumberId, row]));
 }
@@ -219,10 +205,22 @@ export async function findSender(message: Pick<WaInboundMessage, "waId" | "bsuid
     await rememberBsuid(byPhone.id, message.bsuid);
   }
 
-  if (!user.active || !user.whatsappIntakeEnabled) return { kind: "unauthorized" };
-  const pilot = env.whatsappPilotPhones();
-  if (pilot.length > 0 && !pilot.includes(user.phone)) return { kind: "unauthorized" };
+  if (!isAuthorizedSender(user, env.whatsappPilotPhones())) return { kind: "unauthorized" };
   return { kind: "user", userId: user.id };
+}
+
+/**
+ * **מי רשאי לפתוח פניות בוואטסאפ** (§3.7): משתמש פעיל שהמתג שלו דלוק, ובתוך הפיילוט
+ * כשהוא מוגדר. מקור אחד לשני השימושים: הזיהוי של הודעה (`findSender`) ורשימת השולחים
+ * שהמערכת מפרסמת לשירות הקליטה (`wa-relay.ts`). שתי גרסאות של הכלל היו נפרדות בשקט,
+ * והשירות היה מעביר הודעות שהמערכת דוחה, או מחזיק אצלו הודעות שהיא הייתה קולטת.
+ */
+export function isAuthorizedSender(
+  user: { phone: string; active: boolean; whatsappIntakeEnabled: boolean },
+  pilotPhones: readonly string[],
+): boolean {
+  if (!user.active || !user.whatsappIntakeEnabled) return false;
+  return pilotPhones.length === 0 || pilotPhones.includes(user.phone);
 }
 
 /** שומר את המזהה על המשתמש. מזהה שכבר שייך למשתמש אחר אינו נדרס — רק נרשם. */
@@ -313,10 +311,10 @@ async function recordMessage(number: KnownNumber, message: WaInboundMessage, now
 
 /**
  * סטטוס על הודעה **שלנו** — נמסרה, נקראה, נכשלה. סטטוס על הודעה שלא אנחנו
- * שלחנו (הצוות מהאפליקציה בטלפון) אינו מוצא שורה, ואינו נרשם. מחזיר כמה שורות
- * עודכנו.
+ * שלחנו (שירות הקליטה, או הצוות מהאפליקציה בטלפון) אינו מוצא שורה, ואינו נרשם.
+ * מחזיר כמה שורות עודכנו. גם נתיב הסטטוסים של שירות הקליטה קורא לה.
  */
-async function applyStatus(status: WaStatusUpdate): Promise<number> {
+export async function applyStatus(status: WaStatusUpdate): Promise<number> {
   const where = { wamid: status.wamid, direction: "OUTBOUND" as const };
   switch (status.status) {
     case "delivered":

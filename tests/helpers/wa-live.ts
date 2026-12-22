@@ -7,11 +7,14 @@ import { fakeFieldExtractor } from "./fake-field-extractor";
 import { type FakeMedia, fakeWaApi } from "./fake-wa-api";
 
 /**
- * העולם של בדיקות הקליטה בוואטסאפ במצב live (W6, W7): מספר מחובר, אתר עם בניין
+ * העולם של בדיקות הקליטה בוואטסאפ במצב live (W6, W7): המספר, אתר עם בניין
  * ודירה, תחום ואיש מקצוע — וההודעות כפי ש-`wa-webhook.ts` משאיר אותן ביומן.
  *
  * וואטסאפ, מנוע התמלול והמחלץ מזויפים (`liveDeps`); בסיס הנתונים אמיתי.
  */
+
+/** המזהה של המספר בעולם הבדיקות — מה שבדיקה מגדירה ב-`WHATSAPP_PHONE_NUMBER_ID` */
+export const WORLD_PHONE_NUMBER_ID = "300000000000002";
 
 export const T0 = new Date("2026-10-05T10:00:00Z").getTime();
 export const at = (ms: number) => new Date(T0 + ms);
@@ -48,7 +51,7 @@ export async function seedWaWorld(): Promise<WaWorld> {
   seq = 0;
   const numberId = (
     await db.waNumber.create({
-      data: { phoneNumberId: "300000000000002", wabaId: "1", displayPhone: "1", tokenCipher: "x", activatedAt: at(-3600 * SEC) },
+      data: { phoneNumberId: WORLD_PHONE_NUMBER_ID, displayPhone: "1", activatedAt: at(-3600 * SEC) },
     })
   ).id;
   const siteId = (await db.site.create({ data: { name: SITE } })).id;

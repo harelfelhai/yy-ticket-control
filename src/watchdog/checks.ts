@@ -271,9 +271,9 @@ export const checks: WatchdogCheck[] = [
   },
   {
     /**
-     * **משלוח webhook שנשמר ולא פוענח.** הגוף הוא העותק היחיד של ההודעות שבו
-     * — ל-Cloud API אין שליפה חוזרת — ולכן משלוח שלא עובד תוך חמש דקות הוא
-     * תור שאינו רץ, וכל דקה נוספת מרחיקה את המענה מחמש הדקות שהובטחו.
+     * **משלוח שנשמר ולא פוענח.** שירות הקליטה ממשיך לשאול על ההודעות שבו ומקבל
+     * "ממתין" עד שהמשלוח יפוענח, ולכן משלוח שלא עובד תוך חמש דקות הוא תור שאינו
+     * רץ, וכל דקה נוספת מרחיקה את המענה מחמש הדקות שהובטחו.
      * משלוח שהפענוח שלו נכשל אינו כאן: הוא מסומן מעובד עם השגיאה, ודווח
      * ל-Sentry כשנכשל.
      */
@@ -289,31 +289,32 @@ export const checks: WatchdogCheck[] = [
   },
   {
     /**
-     * **ניתוק שלא נודע לאיש** — המקבילה של reconciliation, שאינה אפשרית מול Cloud API.
+     * **הרשאת השליחה או המספר נשברו, ואיש אינו יודע.**
      *
-     * הודעת הניתוק של Meta אינה מגיעה לכתובת שלנו (§7 שורה 109), ולכן הבדיקה
-     * התקופתית (`WA_HEALTH`) היא שמגלה ניתוק, ומעבירה את המספר ל"תקלה". כאן שתי
-     * שאלות, בקריאה בלבד: המספר במצב "תקלה"? והבדיקה עצמה רצה? בלעדי השנייה,
-     * תור שנתקע היה משאיר מספר מנותק במצב "מחובר" — שקט מוחלט, ובדיוק מה שהבדיקה
-     * קיימת כדי למנוע.
+     * מאז אפיון 1.5 המספר וההרשאה באים מהסביבה (`WHATSAPP_PHONE_NUMBER_ID`,
+     * `WHATSAPP_ACCESS_TOKEN`), ו-Meta אינה מודיעה כשהטוקן מבוטל. הבדיקה התקופתית
+     * (`WA_HEALTH`) קוראת את המספר מ-Graph ומעבירה אותו ל"תקלה", ושליחה שנכשלה על
+     * הרשאה עושה זאת מיד. כאן שתי שאלות, בקריאה בלבד: המספר במצב "תקלה"? והבדיקה
+     * עצמה מגיעה לתשובה? בלי השאלה השנייה, תור שנתקע היה משאיר הרשאה שבוטלה במצב
+     * "פעיל" — שקט מוחלט, בדיוק מה שהבדיקה קיימת כדי למנוע.
      *
-     * **"מנותק" אינו כשל**: מנהל המערכת ניתק בכוונה (מסך 17), ומספר שלא חובר
-     * מעולם — כמו בכל הסביבות עד W9 — אינו נבדק כלל.
+     * **סביבה שהוואטסאפ לא הוגדר בה אינה נבדקת.** וגם "אין הודעות" אינו כשל: לילה
+     * ושבת נראים בדיוק כך.
      */
-    name: "wa-subscription-intact",
+    name: "wa-number-healthy",
     async run(now) {
-      const number = await db.waNumber.findFirst({
-        where: { status: { in: ["CONNECTED", "ERROR"] } },
-        orderBy: { connectedAt: "desc" },
+      const phoneNumberId = env.whatsappNumber()?.phoneNumberId;
+      if (!phoneNumberId) return;
+      const number = await db.waNumber.findUnique({
+        where: { phoneNumberId },
         select: { status: true, lastError: true },
       });
-      if (!number) return;
-      if (number.status === "ERROR") {
-        throw new Error(`חיבור הוואטסאפ במצב תקלה (${number.lastError ?? "בלי פירוט"}) — מסך 17`);
+      if (number?.status === "ERROR") {
+        throw new Error(`הוואטסאפ במצב תקלה (${number.lastError ?? "בלי פירוט"}) — מסך 17`);
       }
       const at = await getHeartbeat(HEARTBEAT.waHealth);
       if (heartbeatStale(at, now, WA_HEALTH_STALE_MS)) {
-        throw new Error(`בדיקת חיבור הוואטסאפ לא הגיעה לתשובה: ${at ? at.toISOString() : "מעולם לא רצה"}`);
+        throw new Error(`בדיקת הוואטסאפ מול Meta לא הגיעה לתשובה: ${at ? at.toISOString() : "מעולם לא רצה"}`);
       }
     },
   },

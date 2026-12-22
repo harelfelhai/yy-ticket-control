@@ -20,6 +20,7 @@ import {
   FULL_REPORT,
   JPEG,
   SEC,
+  WORLD_PHONE_NUMBER_ID,
   type WaUser,
   type WaWorld,
   at,
@@ -32,7 +33,7 @@ import {
 /**
  * שיחת הוואטסאפ במסך 7 ובחלון "פרטים" (W8): מה השיחה כוללת (WA-M01), מצב המסירה
  * של הודעות המערכת (WA-S7-01), מה שקדם לשיגור (WA-S2-01), הקבצים שבה ומי רשאי
- * להוריד אותם (WA-S7-03), והבאנר בראש הלוח כשהחיבור נפל (WA-S1-02).
+ * להוריד אותם (WA-S7-03), והבאנר בראש הלוח כשהוואטסאפ בתקלה (WA-S1-02).
  */
 
 let world: WaWorld;
@@ -331,22 +332,35 @@ describe("whatsappNeedsAttention — הבאנר בראש הלוח (WA-S1-02)", (
     siteId: role === "SITE_MANAGER" ? world.siteId : null,
   });
 
-  it("למנהל המערכת בלבד, ורק כשמספר שחובר מנותק או בתקלה", async () => {
+  beforeEach(() => vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", WORLD_PHONE_NUMBER_ID));
+
+  it("למנהל המערכת בלבד, ורק כשהמספר שבסביבה בתקלה", async () => {
     const admin = await makeWaUser();
-    // מחובר — אין באנר
+    // פעיל — אין באנר
     expect(await whatsappNeedsAttention(session(admin, "ADMIN"))).toBe(false);
 
-    for (const status of ["DISCONNECTED", "ERROR"] as const) {
-      await db.waNumber.update({ where: { id: world.numberId }, data: { status } });
-      expect(await whatsappNeedsAttention(session(admin, "ADMIN"))).toBe(true);
-      // בעלים ומנהל עבודה — אף פעם
-      expect(await whatsappNeedsAttention(session(admin, "OWNER"))).toBe(false);
-      expect(await whatsappNeedsAttention(session(admin, "SITE_MANAGER"))).toBe(false);
-    }
+    await db.waNumber.update({ where: { id: world.numberId }, data: { status: "ERROR", lastError: "token_revoked" } });
+    expect(await whatsappNeedsAttention(session(admin, "ADMIN"))).toBe(true);
+    // בעלים ומנהל עבודה — אף פעם
+    expect(await whatsappNeedsAttention(session(admin, "OWNER"))).toBe(false);
+    expect(await whatsappNeedsAttention(session(admin, "SITE_MANAGER"))).toBe(false);
   });
 
-  it("מספר שמעולם לא חובר — אין מה לנתק, ואין באנר", async () => {
+  it("מספר אחר בתקלה — לא זה שבסביבה — אין באנר", async () => {
     const admin = await makeWaUser();
+    await db.waNumber.update({ where: { id: world.numberId }, data: { status: "ERROR", lastError: "token_revoked" } });
+    vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", "300000000000999");
+    expect(await whatsappNeedsAttention(session(admin, "ADMIN"))).toBe(false);
+  });
+
+  it("בלי מספר בסביבה, או מספר שהמערכת עוד לא ראתה — אין באנר", async () => {
+    const admin = await makeWaUser();
+    await db.waNumber.update({ where: { id: world.numberId }, data: { status: "ERROR", lastError: "token_revoked" } });
+    vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", "");
+    expect(await whatsappNeedsAttention(session(admin, "ADMIN"))).toBe(false);
+
+    vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", WORLD_PHONE_NUMBER_ID);
+    await db.waMessage.deleteMany({});
     await db.waNumber.deleteMany({});
     expect(await whatsappNeedsAttention(session(admin, "ADMIN"))).toBe(false);
   });

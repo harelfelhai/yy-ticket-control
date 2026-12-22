@@ -1,26 +1,19 @@
-import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GET, POST } from "@/app/api/whatsapp/webhook/route";
 import { JOB_TYPES } from "@/jobs/types";
 import { processNextJob } from "@/jobs/worker";
 import { db } from "@/lib/db";
-import { processWebhookEvent } from "@/lib/services/wa-webhook";
+import { processWebhookEvent, recordWebhookEvent } from "@/lib/services/wa-webhook";
 import { resetDb } from "../helpers/reset-db";
 
 /**
- * ה-webhook של וואטסאפ מקצה לקצה (אפיון §2.7, §5.ה5): חתימה, שמירה גולמית,
- * פענוח, יומן וההכרעות הזולות — על **גופים אמיתיים** מהספייק W0.
- *
- * ה-route נקרא ישירות, עם `Request` אמיתי; ההחתמה בסוד בדיקה (ראו
- * `wa-signature.test.ts`). השולח ב-fixtures הוא `972500000002`, ובכרטיס הוא
- * `0500000002`.
+ * יומן הוואטסאפ (אפיון §2.7, §5.ה5): שמירה גולמית, פענוח, שורה לכל הודעה וההכרעות
+ * הזולות — על **גופים אמיתיים** מהספייק W0. מאז 1.5 הגוף מגיע משירות הקליטה של העסק
+ * (`docs/intake-relay.md`); הנתיב עצמו, האימות שלו וההכרעה שהוא מחזיר נבדקים ב-
+ * `intake-relay.test.ts`. השולח ב-fixtures הוא `972500000002`, ובכרטיס הוא `0500000002`.
  */
 
-const SECRET = "test-app-secret";
-const VERIFY = "test-verify-token";
-const ENDPOINT = "http://localhost:3100/api/whatsapp/webhook";
 const PHONE_NUMBER_ID = "300000000000002";
 const ACTIVATED = new Date("2026-10-04T16:00:00Z");
 /** אחרי כל ה-fixtures (16:51–17:08) */
@@ -38,26 +31,9 @@ function derivedBody(name: string, patch: (value: Record<string, unknown>) => vo
   return JSON.stringify(body);
 }
 
-function sign(body: string, secret = SECRET): string {
-  return `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
-}
-
-function post(body: string, signature: string | null = sign(body)) {
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  if (signature !== null) headers["x-hub-signature-256"] = signature;
-  return POST(new Request(ENDPOINT, { method: "POST", headers, body }));
-}
-
-async function connectNumber(overrides: { status?: "CONNECTED" | "DISCONNECTED" | "ERROR"; activatedAt?: Date } = {}) {
+async function connectNumber(overrides: { status?: "CONNECTED" | "ERROR"; activatedAt?: Date } = {}) {
   return db.waNumber.create({
-    data: {
-      phoneNumberId: PHONE_NUMBER_ID,
-      wabaId: "200000000000002",
-      displayPhone: "15550001234",
-      tokenCipher: "cipher",
-      activatedAt: ACTIVATED,
-      ...overrides,
-    },
+    data: { phoneNumberId: PHONE_NUMBER_ID, displayPhone: "15550001234", activatedAt: ACTIVATED, ...overrides },
   });
 }
 
@@ -67,18 +43,15 @@ async function makeUser(overrides: { phone?: string; active?: boolean; whatsappI
   });
 }
 
-/** שומר משלוח חתום ומעבד אותו, כמו ה-route ואחריו ג׳וב `WA_EVENT` */
+/** שומר משלוח ומעבד אותו, כמו הנתיב ואחריו ג׳וב `WA_EVENT` */
 async function deliver(body: string) {
-  const response = await post(body);
-  expect(response.status).toBe(200);
+  await recordWebhookEvent(body);
   const events = await db.waWebhookEvent.findMany({ where: { processedAt: null }, select: { id: true } });
   for (const event of events) await processWebhookEvent({ webhookEventId: event.id }, { now: NOW });
 }
 
 beforeEach(async () => {
   await resetDb();
-  vi.stubEnv("WHATSAPP_APP_SECRET", SECRET);
-  vi.stubEnv("WHATSAPP_VERIFY_TOKEN", VERIFY);
   vi.stubEnv("WHATSAPP_INTAKE_ENABLED", "1");
   vi.stubEnv("WHATSAPP_INTAKE_NONPROD", "1");
   vi.stubEnv("WHATSAPP_INTAKE_PILOT_PHONES", "");
@@ -93,45 +66,12 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-// ─────────────────────────────── GET ───────────────────────────────
+// ─────────────────────────────── הרישום ───────────────────────────────
 
-describe("GET — אימות כתובת ה-webhook מול Meta", () => {
-  const verifyUrl = (params: Record<string, string>) => `${ENDPOINT}?${new URLSearchParams(params)}`;
-
-  it("ה-verify token הנכון מחזיר את ה-challenge כטקסט", async () => {
-    const response = await GET(
-      new Request(verifyUrl({ "hub.mode": "subscribe", "hub.verify_token": VERIFY, "hub.challenge": "1158201444" })),
-    );
-    expect(response.status).toBe(200);
-    expect(await response.text()).toBe("1158201444");
-  });
-
-  it("token שגוי, mode אחר או בלי challenge — 403", async () => {
-    const cases: Record<string, string>[] = [
-      { "hub.mode": "subscribe", "hub.verify_token": "wrong", "hub.challenge": "1" },
-      { "hub.mode": "unsubscribe", "hub.verify_token": VERIFY, "hub.challenge": "1" },
-      { "hub.mode": "subscribe", "hub.verify_token": VERIFY },
-    ];
-    for (const params of cases) {
-      expect((await GET(new Request(verifyUrl(params)))).status).toBe(403);
-    }
-  });
-
-  it("בלי תצורה — 404: אין דרך לדעת שהבקשה מ-Meta", async () => {
-    vi.stubEnv("WHATSAPP_APP_SECRET", "");
-    const response = await GET(
-      new Request(verifyUrl({ "hub.mode": "subscribe", "hub.verify_token": VERIFY, "hub.challenge": "1" })),
-    );
-    expect(response.status).toBe(404);
-  });
-});
-
-// ─────────────────────────────── POST ───────────────────────────────
-
-describe("POST — חתימה ושמירה גולמית", () => {
-  it("חתימה תקינה: 200, הגוף נשמר כמו שהגיע, וג׳וב פענוח נוצר", async () => {
+describe("recordWebhookEvent — שמירה גולמית", () => {
+  it("הגוף נשמר כמו שהגיע, וג׳וב פענוח נוצר באותה טרנזאקציה", async () => {
     const body = fixture("text-report");
-    expect((await post(body)).status).toBe(200);
+    await recordWebhookEvent(body);
 
     const events = await db.waWebhookEvent.findMany();
     expect(events).toHaveLength(1);
@@ -140,30 +80,9 @@ describe("POST — חתימה ושמירה גולמית", () => {
     expect(jobs.map((job) => job.payload)).toEqual([{ webhookEventId: events[0]?.id }]);
   });
 
-  it("חתימה שגויה, בסוד אחר או חסרה — 401, ולא נכתב דבר", async () => {
-    const body = fixture("text-report");
-    expect((await post(body, sign(body, "other-secret"))).status).toBe(401);
-    expect((await post(body, "sha256=00")).status).toBe(401);
-    expect((await post(body, null)).status).toBe(401);
-    expect(await db.waWebhookEvent.count()).toBe(0);
-    expect(await db.job.count()).toBe(0);
-  });
-
-  it("גוף ששונה אחרי החתימה — 401", async () => {
-    const body = fixture("text-report");
-    const response = await post(body.replace("נזילה", "נזילת"), sign(body));
-    expect(response.status).toBe(401);
-  });
-
-  it("כשל בשמירה — 500, כדי ש-Meta תנסה שוב", async () => {
+  it("כשל בשמירה נזרק — הנתיב מחזיר שגיאה, ושירות הקליטה שואל שוב", async () => {
     vi.spyOn(db, "$transaction").mockRejectedValueOnce(new Error("db down"));
-    expect((await post(fixture("text-report"))).status).toBe(500);
-  });
-
-  it("בלי תצורה — 404 גם עם חתימה", async () => {
-    vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "");
-    expect((await post(fixture("text-report"))).status).toBe(404);
-    expect(await db.waWebhookEvent.count()).toBe(0);
+    await expect(recordWebhookEvent(fixture("text-report"))).rejects.toThrow("db down");
   });
 });
 
@@ -287,14 +206,14 @@ describe("processWebhookEvent — היומן וההכרעות הזולות", () 
     expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).whatsappUserId).toBeNull();
   });
 
-  it("WA-19 — מספר שאינו מחובר: IGNORED_DISABLED", async () => {
-    await connectNumber({ status: "DISCONNECTED" });
+  it("המספר ב\"תקלה\": ההודעה נקלטת כרגיל — רק האישור אינו יכול לצאת (אפיון 1.5, מסך 1)", async () => {
+    await connectNumber({ status: "ERROR" });
     await makeUser();
     await deliver(fixture("text-report"));
-    expect((await db.waMessage.findFirstOrThrow()).outcome).toBe("IGNORED_DISABLED");
+    expect(await db.waMessage.findFirstOrThrow()).toMatchObject({ state: "PENDING", outcome: null });
   });
 
-  it("WA-14 — הודעה שנכתבה לפני חיבור המספר: היסטוריה, לא קלט", async () => {
+  it("WA-14 — הודעה שנכתבה לפני הפעלת הקליטה: היסטוריה, לא קלט (§5.ה5 כלל 5)", async () => {
     await connectNumber({ activatedAt: new Date("2026-10-04T17:00:00Z") });
     await makeUser();
     await deliver(fixture("text-report"));
@@ -407,7 +326,7 @@ describe("processWebhookEvent — היומן וההכרעות הזולות", () 
     expect(await db.waWebhookEvent.findFirstOrThrow()).toMatchObject({ body: null, error: null });
   });
 
-  it("מספר עסקי שאינו מוכר (מערכת אחרת על אותה אפליקציה): אין שורה, והאירוע מעובד", async () => {
+  it("מספר שאינו מוכר: אין שורה, והאירוע מעובד", async () => {
     await makeUser();
     await deliver(fixture("text-report"));
     expect(await db.waMessage.count()).toBe(0);
@@ -457,13 +376,13 @@ describe("processWebhookEvent — היומן וההכרעות הזולות", () 
 
 // ─────────────────────────────── הנתיב המלא ───────────────────────────────
 
-describe("הנתיב המלא — route ← תור ← הכרעה (shadow)", () => {
+describe("הנתיב המלא — רישום ← תור ← הכרעה (shadow)", () => {
   it("\"תקלה בדירה 12\" ממשתמש מורשה: הכרעת shadow DRAFT_CREATED, בלי טיוטה ובלי הודעה", async () => {
     await connectNumber();
     await makeUser();
-    expect((await post(fixture("text-report"))).status).toBe(200);
+    await recordWebhookEvent(fixture("text-report"));
 
-    // השעון האמיתי ולא NOW: ה-route יוצר את הג׳וב עם `runAt` של המסד, והעובד
+    // השעון האמיתי ולא NOW: הרישום יוצר את הג׳וב עם `runAt` של המסד, והעובד
     // תופס רק ג׳וב שזמנו הגיע. ה-fixtures מ-4.10.2026, ולכן "עכשיו" תמיד אחריהם.
     const now = new Date();
     const first = await processNextJob({}, now, "mail");

@@ -1,3 +1,5 @@
+import { WA_PHONE_NUMBER_ID } from "./whatsapp-fixtures";
+
 /**
  * משתני ערוצי הקליטה — מייל ווואטסאפ — **מאופסים בכל שרת שבדיקות מרימות.**
  *
@@ -11,9 +13,14 @@
  * ו-`env.ts` מתייחס לריק כלא-מוגדר. זו אותה טכניקה של `GEMINI_API_KEY`
  * ו-`NEXT_PUBLIC_SENTRY_DSN` בקונפיגים.
  *
- * מ-1.4 אותו דבר לוואטסאפ: בלי `WHATSAPP_APP_SECRET` ה-webhook מחזיר 404, ובלי
- * הדגל שום הודעה אינה נקלטת — כך שרת בדיקות לעולם אינו קולט מהמספר העסקי
- * ואינו עונה ממנו.
+ * מ-1.4 אותו דבר לוואטסאפ, ומ-1.5 גם לשירות הקליטה: בלי `INTAKE_API_ENABLED` נתיבי
+ * השירות מחזירים 404, בלי הדגל שום הודעה אינה נקלטת, ובלי `WHATSAPP_ACCESS_TOKEN`
+ * השרת אינו יכול לפנות ל-Meta — כך שרת בדיקות לעולם אינו קולט מהמספר העסקי ואינו
+ * עונה ממנו.
+ *
+ * **המספר עצמו מוגדר, ולא מאופס** (`WA_PHONE_NUMBER_ID`, מזהה שאינו של אף מספר
+ * אמיתי): מסך 17 והבאנר בלוח קוראים את המספר שבסביבה, וה-E2E זורע לו שורה במצבים
+ * שונים. בלי טוקן, המספר אינו מוביל לשום פנייה החוצה.
  *
  * בדיקה שצריכה ערוץ מקבלת אותו כפיל מוזרק, לא דרך הסביבה.
  * `tests/conformance/source/email-intake.test.ts` מוודא שכל קונפיג של
@@ -27,12 +34,15 @@ export const MAIL_ISOLATION_ENV = {
   EMAIL_INTAKE_ENABLED: "",
   EMAIL_INTAKE_NONPROD: "",
   EMAIL_INTAKE_PILOT_ADDRESSES: "",
-  WHATSAPP_APP_SECRET: "",
-  WHATSAPP_VERIFY_TOKEN: "",
+  INTAKE_API_ENABLED: "",
+  INTAKE_API_AUDIENCE: "",
+  INTAKE_API_CALLERS: "",
+  WHATSAPP_PHONE_NUMBER_ID: WA_PHONE_NUMBER_ID,
+  WHATSAPP_ACCESS_TOKEN: "",
+  WHATSAPP_GRAPH_VERSION: "",
   WHATSAPP_INTAKE_ENABLED: "",
   WHATSAPP_INTAKE_NONPROD: "",
   WHATSAPP_INTAKE_PILOT_PHONES: "",
   WHATSAPP_INTAKE_MODE: "",
   WHATSAPP_GRAPH_HOST: "",
-  WHATSAPP_DEV_ACCESS_TOKEN: "",
 } as const;

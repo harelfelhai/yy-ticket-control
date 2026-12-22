@@ -110,26 +110,26 @@ test.describe("מסך 2 — אחרי השיגור", () => {
   });
 });
 
-test.describe("מסך 1 — כשהוואטסאפ התנתק", () => {
+test.describe("מסך 1 — כשהוואטסאפ בתקלה", () => {
   test.afterAll(() => seedWhatsapp("clear"));
 
-  test("WA-S1-02 — באנר למנהל המערכת בלבד, בנוסח האפיון, עם קישור לחיבור", async ({ page }) => {
+  test("WA-S1-02 — באנר למנהל המערכת בלבד, בנוסח האפיון, עם קישור לפרטים", async ({ page }) => {
     seedWhatsapp("error");
     await loginAs(page, "admin");
     await page.goto("/board");
-    const banner = page.getByRole("status").filter({ hasText: WHATSAPP_DRAFT_SCREEN.disconnectedBanner });
+    const banner = page.getByRole("status").filter({ hasText: WHATSAPP_DRAFT_SCREEN.troubleBanner });
     await expect(banner).toBeVisible();
-    await expect(banner.getByRole("link", { name: WHATSAPP_DRAFT_SCREEN.connect })).toBeVisible();
+    await expect(banner.getByRole("link", { name: WHATSAPP_DRAFT_SCREEN.details })).toBeVisible();
 
     seedWhatsapp("connected");
     await page.goto("/board");
-    await expect(page.getByText(WHATSAPP_DRAFT_SCREEN.disconnectedBanner)).toHaveCount(0);
+    await expect(page.getByText(WHATSAPP_DRAFT_SCREEN.troubleBanner)).toHaveCount(0);
   });
 
   test("WA-S1-02 — בעלים אינו רואה את הבאנר", async ({ page }) => {
     seedWhatsapp("error");
     await loginAs(page, "owner");
     await page.goto("/board");
-    await expect(page.getByText(WHATSAPP_DRAFT_SCREEN.disconnectedBanner)).toHaveCount(0);
+    await expect(page.getByText(WHATSAPP_DRAFT_SCREEN.troubleBanner)).toHaveCount(0);
   });
 });

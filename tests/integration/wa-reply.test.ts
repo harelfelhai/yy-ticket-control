@@ -16,7 +16,8 @@ import { resetDb } from "../helpers/reset-db";
 /**
  * הודעת האישור בוואטסאפ (W6, אפיון §2.7 שלב 4, "ההודעות היוצאות בוואטסאפ"):
  * מה נשלח, למי, כתגובה לאיזו הודעה — ומה **אינו** נשלח: אחרי 24 שעות (§7 שורה 102),
- * על טיוטה ששוגרה או נמחקה בינתיים (§7 שורה 77), וממספר שנותק.
+ * ועל טיוטה ששוגרה או נמחקה בינתיים (§7 שורה 77). מספר ב"תקלה" אינו עוצר את השליחה:
+ * הניסיון הוא מה שמגלה שההרשאה חזרה (אפיון 1.5, מסך 17).
  *
  * הנוסח עצמו נבדק מול האפיון ב-`whatsapp-templates.test.ts`; כאן מספיק שהמשפט
  * הפותח והקישור הנכון יצאו, ושהשורה במסד מתעדת מה קרה.
@@ -37,9 +38,7 @@ beforeEach(async () => {
     await db.waNumber.create({
       data: {
         phoneNumberId: "300000000000002",
-        wabaId: "1",
         displayPhone: "1",
-        tokenCipher: "x",
         activatedAt: new Date(NOW.getTime() - 86_400_000),
       },
     })
@@ -206,7 +205,7 @@ describe("W7 — ההודעות על תגובה, וההסבר החד-פעמי", 
     expect(api.sent[0]).toMatchObject({ contextWamid: "wamid.LAST" });
   });
 
-  it("§7 שורה 113 — אישור של דיווח אחרי יותר מחמש דקות נרשם כאיחור; ההסבר, שיוצא בתקרה של 10 דקות בכוונה, לא", async () => {
+  it("§7 שורות 113, 117 — כל הודעה אחרי יותר מחמש דקות נרשמת כאיחור, גם ההסבר החד-פעמי", async () => {
     const warn = vi.spyOn(log, "logWarn");
     try {
       const late = await decided({ outcome: "DRAFT_CREATED", receivedAt: new Date(NOW.getTime() - 400_000) });
@@ -221,7 +220,8 @@ describe("W7 — ההודעות על תגובה, וההסבר החד-פעמי", 
         template: "L10",
         latencySec: 614,
       });
-      expect(warn).not.toHaveBeenCalledWith("wa.reply.late", expect.anything());
+      // מאז 1.5 ההסבר מוכרע אחרי 90 שניות שקט כמו כל דיווח, ולכן 614 שניות הן איחור
+      expect(warn).toHaveBeenCalledWith("wa.reply.late", expect.objectContaining({ latencySec: 614 }));
     } finally {
       warn.mockRestore();
     }
@@ -270,12 +270,16 @@ describe("מה אינו נשלח", () => {
     expect(api.sent).toHaveLength(0);
   });
 
-  it("המספר נותק לפני השליחה: FAILED, בלי ניסיון", async () => {
+  it("המספר ב\"תקלה\": השליחה בכל זאת נעשית, והצלחה מחזירה אותו ל\"פעיל\"", async () => {
     const { outbound } = await decided();
-    await db.waNumber.update({ where: { id: numberId }, data: { status: "DISCONNECTED", tokenCipher: null } });
+    await db.waNumber.update({ where: { id: numberId }, data: { status: "ERROR", lastError: "token_revoked" } });
     const api = fakeWaApi();
-    expect(await sendWaReply({ waMessageId: outbound.id }, { api, now: NOW })).toMatchObject({ status: "failed" });
-    expect(api.sent).toHaveLength(0);
+    expect(await sendWaReply({ waMessageId: outbound.id }, { api, now: NOW })).toMatchObject({ status: "sent" });
+    expect(api.sent).toHaveLength(1);
+    expect(await db.waNumber.findUniqueOrThrow({ where: { id: numberId } })).toMatchObject({
+      status: "CONNECTED",
+      lastError: null,
+    });
   });
 });
 
@@ -312,6 +316,8 @@ describe("כשלי שליחה", () => {
       status: "ERROR",
       lastError: "token_revoked",
     });
+    // ההודעה עצמה לא הוכרעה: היא ממתינה לניסיון הבא, שיצליח כשההרשאה תחודש
+    expect(await db.waMessage.findUniqueOrThrow({ where: { id: outbound.id } })).toMatchObject({ state: "PENDING" });
   });
 });
 

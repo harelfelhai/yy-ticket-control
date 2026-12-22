@@ -1,20 +1,20 @@
 import "dotenv/config";
 import { hashPassword } from "../src/lib/auth";
 import { db } from "../src/lib/db";
-import { sealWaToken } from "../src/lib/whatsapp/token";
+import { HEARTBEAT } from "../src/watchdog/heartbeat";
 import { WA_OWNER, WA_PHONE_NUMBER_ID } from "./whatsapp-fixtures";
 
 /**
- * זורע מצבים של מסך 17 (חיבור וואטסאפ) — התשתית של `admin-whatsapp.spec.ts`.
+ * זורע מצבים של מסך 17 (וואטסאפ) — התשתית של `admin-whatsapp.spec.ts`.
  *
- * **ישירות בבסיס, לא דרך חלון החיבור.** החיבור עצמו עובר ב-Meta, וב-E2E אין Meta
- * (`server-env.ts` מאפס את `WHATSAPP_*`); הזרימה מול Meta נבדקת ב-
- * `tests/integration/wa-number.test.ts` עם Meta מזויפת. מה שהמסך צריך הוא **מה
- * שהחיבור משאיר אחריו**: שורת `WaNumber` במצב מסוים, הודעות ביומן והודעת בדיקה.
+ * **ישירות בבסיס.** ב-E2E אין Meta ואין שירות קליטה: `server-env.ts` מגדיר לשרת את
+ * המספר (`WA_PHONE_NUMBER_ID`) ומאפס את הטוקן, ולכן השרת אינו פונה ל-Meta לעולם.
+ * הבדיקה מול Meta נבדקת ב-`tests/integration/wa-number.test.ts` עם Meta מזויפת. מה
+ * שהמסך צריך הוא **מה שהבדיקה וההודעות משאירות אחריהן**: שורת `WaNumber` במצב מסוים,
+ * הודעות ביומן ופעימה של קריאת רשימת המורשים.
  *
- * שימוש: `tsx e2e/seed-whatsapp.ts <connected|error|clear>`. **מאפס ולא מדלג**:
- * כל הרצה מוחקת את מה שזרעה קודם, כי `נתק` משנה את המצב ופרויקט הדסקטופ שרץ אחרי
- * המובייל צריך תרחיש נקי.
+ * שימוש: `tsx e2e/seed-whatsapp.ts <connected|error|clear>`. **מאפס ולא מדלג**: כל
+ * הרצה מוחקת את מה שזרעה קודם, כדי שכל תרחיש יתחיל נקי.
  */
 
 const scenario = process.argv[2];
@@ -23,6 +23,7 @@ const HOUR = 60 * 60_000;
 async function clear(): Promise<void> {
   await db.waMessage.deleteMany({ where: { number: { phoneNumberId: WA_PHONE_NUMBER_ID } } });
   await db.waNumber.deleteMany({ where: { phoneNumberId: WA_PHONE_NUMBER_ID } });
+  await db.heartbeat.deleteMany({ where: { name: HEARTBEAT.intakeClaims } });
 }
 
 async function main(): Promise<void> {
@@ -31,9 +32,6 @@ async function main(): Promise<void> {
   }
   await clear();
   if (scenario === "clear") return;
-
-  const admin = await db.user.findFirst({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" } });
-  if (!admin) throw new Error("אין מנהל מערכת בבסיס — ה-seed הראשי אמור היה לזרוע אותו");
 
   // בעלים — לבדיקה שהמסך שמור למנהל המערכת בלבד
   await db.user.upsert({
@@ -46,22 +44,16 @@ async function main(): Promise<void> {
   const number = await db.waNumber.create({
     data: {
       phoneNumberId: WA_PHONE_NUMBER_ID,
-      wabaId: "200000000000077",
       displayPhone: "+972 50-000-0077",
       verifiedName: "Y&Y אחזקה",
-      tokenCipher: sealWaToken("e2e-not-a-real-token"),
-      coexistence: true,
       status: scenario === "error" ? "ERROR" : "CONNECTED",
-      lastError: scenario === "error" ? "partner_removed:PRIMARY_INACTIVITY" : null,
+      lastError: scenario === "error" ? "token_revoked" : null,
       activatedAt: new Date(now - 48 * HOUR),
-      connectedAt: new Date(now - 48 * HOUR),
-      connectedById: admin.id,
-      contactsSyncedAt: new Date(now - 48 * HOUR),
-      historySyncedAt: new Date(now - 48 * HOUR),
     },
   });
 
-  // שתי הודעות "תקלה" משולח שוואטסאפ הסתירה, ואחת ישנה מ-30 יום שאינה נספרת
+  // שתי הודעות "תקלה" משולח שוואטסאפ הסתירה, ואחת ישנה מ-30 יום שאינה נספרת.
+  // ההודעה האחרונה משירות הקליטה היא זו של לפני שעה.
   for (const [hoursAgo, outcome] of [
     [3, "IGNORED_UNIDENTIFIED"],
     [2, "IGNORED_UNIDENTIFIED"],
@@ -74,18 +66,11 @@ async function main(): Promise<void> {
     });
   }
 
-  await db.waMessage.create({
-    data: {
-      direction: "OUTBOUND",
-      state: "SENT",
-      numberId: number.id,
-      type: "template",
-      waId: "972500000000",
-      authorUserId: admin.id,
-      sentAt: new Date(now - 30 * 60_000),
-      deliveredAt: new Date(now - 29 * 60_000),
-      createdAt: new Date(now - 30 * 60_000),
-    },
+  const claimsAt = new Date(now - 20 * 60_000);
+  await db.heartbeat.upsert({
+    where: { name: HEARTBEAT.intakeClaims },
+    create: { name: HEARTBEAT.intakeClaims, at: claimsAt },
+    update: { at: claimsAt },
   });
 }
 

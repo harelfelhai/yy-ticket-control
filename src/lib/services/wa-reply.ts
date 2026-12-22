@@ -16,8 +16,8 @@ import {
   parseReport,
   ticketUrl,
 } from "./intake-reply";
-import { waApiForNumber } from "./wa-client";
-import { reportWaIssue } from "./wa-number";
+import { waApi } from "./wa-client";
+import { clearWaIssue, reportWaIssue } from "./wa-number";
 
 /**
  * הודעת האישור לשולח בוואטסאפ — §2.7 שלב 4: "תמיד, תוך 5 דקות מההודעה האחרונה
@@ -72,7 +72,7 @@ export async function sendWaReply({ waMessageId }: WaReplyJobPayload, deps: WaRe
     where: { id: waMessageId },
     include: {
       repliesTo: { include: { authorUser: { select: { name: true } } } },
-      number: { select: { id: true, phoneNumberId: true, tokenCipher: true, status: true } },
+      number: { select: { id: true, phoneNumberId: true } },
     },
   });
 
@@ -108,9 +108,6 @@ export async function sendWaReply({ waMessageId }: WaReplyJobPayload, deps: WaRe
       : null;
   if (!recipient) return skip(outbound.id, "no-recipient", "להודעה הנכנסת אין טלפון ואין מזהה", true);
 
-  if (outbound.number.status === "DISCONNECTED") {
-    return fail(outbound.id, null, "המספר העסקי נותק לפני שההודעה יצאה", false);
-  }
   if (inbound.receivedAt && now.getTime() - inbound.receivedAt.getTime() >= SERVICE_WINDOW_MS) {
     // §7 שורה 102: אחרי 24 שעות מותרת רק תבנית — ההודעה אינה נשלחת בדרך אחרת
     return fail(outbound.id, WINDOW_CLOSED_CODE, "עברו 24 שעות מההודעה של השולח — וואטסאפ אינה מתירה הודעה רגילה", false);
@@ -123,7 +120,7 @@ export async function sendWaReply({ waMessageId }: WaReplyJobPayload, deps: WaRe
 
   let wamid: string;
   try {
-    const api = await waApiForNumber(outbound.number, deps.api);
+    const api = waApi(deps.api);
     ({ wamid } = await api.sendText({
       phoneNumberId: outbound.number.phoneNumberId,
       to: recipient,
@@ -163,12 +160,15 @@ export async function sendWaReply({ waMessageId }: WaReplyJobPayload, deps: WaRe
     },
   });
 
+  // שליחה שהצליחה מוכיחה שההרשאה בתוקף: "תקלה" במסך 17 חוזרת ל"פעיל" כבר עכשיו.
+  // אחרי הרישום כ"נשלחה" ולא לפניו: כשל כאן אינו יכול לגרום לשליחה כפולה
+  await clearWaIssue(outbound.number.id);
+
   logInfo("wa.reply.sent", { waMessageId: outbound.id, ticketId: ticket?.id ?? null, template: composed.template, latencySec });
   // ההבטחה נמדדת ולא מוצהרת: בלי הלוג הזה החמרה הדרגתית לא הייתה נראית (MONITORING.md).
-  // היא חלה על אישור של דיווח (§7 שורה 94). ההסבר החד-פעמי עונה להודעה בלי "תקלה",
-  // שמוכרעת רק בתקרה של 10 דקות (§7 שורה 93) — אצלו "איחור" הוא התכנון, ורישום שלו
-  // היה הופך את האות לרעש קבוע
-  if (kind !== "HINT" && latencySec !== null && latencySec > LATE_REPLY_SEC) {
+  // היא חלה על כל הודעה שעונה לשולח, וגם על ההסבר החד-פעמי: מאז 1.5 גם הודעה בלי
+  // "תקלה" מוכרעת אחרי 90 שניות שקט (§7 שורה 117), ולא בתקרה של 10 דקות
+  if (latencySec !== null && latencySec > LATE_REPLY_SEC) {
     logWarn("wa.reply.late", { waMessageId: outbound.id, ticketId: ticket?.id ?? null, latencySec, limitSec: LATE_REPLY_SEC });
   }
   return { kind: KIND, status: "sent", template: composed.template, latencySec };

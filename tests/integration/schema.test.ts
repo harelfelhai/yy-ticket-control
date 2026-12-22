@@ -165,9 +165,7 @@ describe("אילוצי מודל הנתונים", () => {
     const number = await db.waNumber.create({
       data: {
         phoneNumberId: "300000000000001",
-        wabaId: "200000000000001",
         displayPhone: "15550001234",
-        tokenCipher: "cipher",
         activatedAt: new Date(),
       },
     });

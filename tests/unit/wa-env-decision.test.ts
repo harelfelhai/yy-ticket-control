@@ -18,19 +18,28 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("whatsapp — הצד של Meta, כול-או-כלום", () => {
-  it("בלי סוד או בלי verify token — אין תצורה, וה-webhook מחזיר 404", () => {
-    setEnv({ WHATSAPP_APP_SECRET: undefined, WHATSAPP_VERIFY_TOKEN: "v" });
-    expect(env.whatsapp()).toBeUndefined();
-    setEnv({ WHATSAPP_APP_SECRET: "s", WHATSAPP_VERIFY_TOKEN: "" });
-    expect(env.whatsapp()).toBeUndefined();
+describe("whatsappNumber — המספר וההרשאה לשלוח ממנו, כול-או-כלום (אפיון 1.5)", () => {
+  it("בלי מספר או בלי טוקן — אין תצורה, והמערכת אינה משתתפת בקליטה", () => {
+    setEnv({ WHATSAPP_PHONE_NUMBER_ID: undefined, WHATSAPP_ACCESS_TOKEN: "t" });
+    expect(env.whatsappNumber()).toBeUndefined();
+    // שרתי הבדיקות: המספר מוגדר והטוקן ריק (e2e/server-env.ts)
+    setEnv({ WHATSAPP_PHONE_NUMBER_ID: "300000000000077", WHATSAPP_ACCESS_TOKEN: "" });
+    expect(env.whatsappNumber()).toBeUndefined();
+  });
+
+  it("המספר לבדו עדיין נקרא — מסך 17 מציג איזה מספר הוגדר ושההגדרה חסרה", () => {
+    setEnv({ WHATSAPP_PHONE_NUMBER_ID: "300000000000077", WHATSAPP_ACCESS_TOKEN: "" });
+    expect(env.whatsappPhoneNumberId()).toBe("300000000000077");
+    setEnv({ WHATSAPP_PHONE_NUMBER_ID: "" });
+    expect(env.whatsappPhoneNumberId()).toBeUndefined();
   });
 
   it("עם שניהם — התצורה, וגרסת ה-Graph ברירת מחדל v25.0", () => {
-    setEnv({ WHATSAPP_APP_SECRET: "s", WHATSAPP_VERIFY_TOKEN: "v", WHATSAPP_GRAPH_VERSION: undefined });
-    expect(env.whatsapp()).toEqual({ appSecret: "s", verifyToken: "v", graphVersion: "v25.0" });
+    setEnv({ WHATSAPP_PHONE_NUMBER_ID: "300000000000077", WHATSAPP_ACCESS_TOKEN: "t", WHATSAPP_GRAPH_VERSION: undefined });
+    expect(env.whatsappNumber()).toEqual({ phoneNumberId: "300000000000077", accessToken: "t" });
+    expect(env.whatsappGraphVersion()).toBe("v25.0");
     setEnv({ WHATSAPP_GRAPH_VERSION: "v26.0" });
-    expect(env.whatsapp()?.graphVersion).toBe("v26.0");
+    expect(env.whatsappGraphVersion()).toBe("v26.0");
   });
 });
 
@@ -100,14 +109,14 @@ describe("whatsappPilotPhones — חיתוך הפיילוט", () => {
 });
 
 describe("cheapDecision — מה מוכרע כבר ברישום", () => {
-  const CONNECTED = { status: "CONNECTED", activatedAt: new Date("2026-10-04T10:00:00Z") };
+  const NUMBER = { activatedAt: new Date("2026-10-04T10:00:00Z") };
   const USER: SenderMatch = { kind: "user", userId: "u1" };
   const after = new Date("2026-10-04T11:00:00Z");
 
   function decide(overrides: Partial<Parameters<typeof cheapDecision>[0]> = {}) {
     return cheapDecision({
       enabled: true,
-      number: CONNECTED,
+      number: NUMBER,
       message: { sentAt: after, type: "text", text: "תקלה בדירה 12" },
       sender: USER,
       ...overrides,
@@ -121,13 +130,12 @@ describe("cheapDecision — מה מוכרע כבר ברישום", () => {
     }
   });
 
-  it("WA-19 — קליטה כבויה, או מספר שאינו מחובר: IGNORED_DISABLED, לפני כל בדיקה אחרת", () => {
+  it("WA-19 — קליטה כבויה: IGNORED_DISABLED, לפני כל בדיקה אחרת", () => {
     expect(decide({ enabled: false })).toBe("IGNORED_DISABLED");
-    expect(decide({ number: { ...CONNECTED, status: "ERROR" } })).toBe("IGNORED_DISABLED");
     expect(decide({ enabled: false, sender: { kind: "unauthorized" } })).toBe("IGNORED_DISABLED");
   });
 
-  it("WA-14 — הודעה שנכתבה לפני החיבור: היסטוריה, לא קלט", () => {
+  it("WA-14 — הודעה שנכתבה לפני ההפעלה: היסטוריה, לא קלט (§5.ה5 כלל 5)", () => {
     expect(decide({ message: { sentAt: new Date("2026-10-04T09:59:59Z"), type: "text", text: "תקלה" } })).toBe(
       "IGNORED_BEFORE_ACTIVATION",
     );

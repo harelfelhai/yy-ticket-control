@@ -99,7 +99,7 @@ export default async function BoardPage(props: PageProps<"/board">) {
     to: asDate(single(params.to)),
   };
 
-  // הבאנר "הוואטסאפ אינו מחובר" — למנהל המערכת בלבד (מסך 1, WA-S1-02); שאילתה
+  // הבאנר "הוואטסאפ בתקלה" — למנהל המערכת בלבד (מסך 1, WA-S1-02); שאילתה
   // רזה, במקביל ללוח
   const [board, whatsappDown] = await Promise.all([
     getBoard(user, filters, new Date()),
@@ -181,14 +181,10 @@ export default async function BoardPage(props: PageProps<"/board">) {
       {whatsappDown ? (
         <Banner tone="danger" className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>{he.board.whatsappDown}</span>
-          {/*
-           * `<a>` ולא `Link`: ניווט צד-לקוח אינו טוען מסמך, ולכן גם לא את מדיניות
-           * האבטחה של מסך 17 — היחידה שמתירה את ה-SDK של Meta (DESIGN.md § הבאנר
-           * בראש הלוח). צמוד לטקסט, כמו "הצג הכול" בבאנר המיקוד.
-           */}
-          <a href="/admin/whatsapp" className="underline">
-            {he.board.whatsappConnect}
-          </a>
+          {/* צמוד לטקסט, כמו "הצג הכול" בבאנר המיקוד */}
+          <Link href="/admin/whatsapp" className="underline">
+            {he.board.whatsappDetails}
+          </Link>
         </Banner>
       ) : null}
       {/*

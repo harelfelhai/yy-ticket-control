@@ -22,9 +22,12 @@ export const INTAKE_TYPES: ReadonlySet<string> = new Set(["text", "image", "audi
 /**
  * ההכרעה, או null כשההודעה ממתינה לקיבוץ לדיווח.
  *
- * הסדר: קליטה כבויה (או מספר שאינו מחובר) גוברת על הכול — אין שום עיבוד;
- * לפני החיבור — היסטוריה, לא קלט; שולח שאינו מורשה — **לפני** הסוג, כדי
- * שעל הודעה של זר לא יידע יותר מהנדרש; ורק למשתמש מורשה נשאל מה הסוג.
+ * הסדר: קליטה כבויה גוברת על הכול — אין שום עיבוד; לפני ההפעלה — היסטוריה, לא
+ * קלט (§5.ה5 כלל 5); שולח שאינו מורשה — **לפני** הסוג, כדי שעל הודעה של זר לא
+ * יידע יותר מהנדרש; ורק למשתמש מורשה נשאל מה הסוג.
+ *
+ * **"תקלה" במסך 17 אינה עוצרת קליטה** (אפיון 1.5, מסך 1): ההודעות מגיעות דרך שירות
+ * הקליטה גם כשההרשאה של המערכת לשלוח בוטלה, ונקלטות. רק האישורים אינם יוצאים.
  *
  * מי שוואטסאפ הסתירה את הטלפון שלו, ושלח "תקלה", נספר בנפרד
  * (`IGNORED_UNIDENTIFIED`) — זו הספירה שמסך 17 מציג (§7 שורה 107). המילה
@@ -32,12 +35,12 @@ export const INTAKE_TYPES: ReadonlySet<string> = new Set(["text", "image", "audi
  */
 export function cheapDecision(input: {
   enabled: boolean;
-  number: { status: string; activatedAt: Date };
+  number: { activatedAt: Date };
   message: Pick<WaInboundMessage, "sentAt" | "type" | "text">;
   sender: SenderMatch;
 }): WaOutcome | null {
   const { enabled, number, message, sender } = input;
-  if (!enabled || number.status !== "CONNECTED") return "IGNORED_DISABLED";
+  if (!enabled) return "IGNORED_DISABLED";
   if (message.sentAt.getTime() < number.activatedAt.getTime()) return "IGNORED_BEFORE_ACTIVATION";
   if (sender.kind === "unidentified") {
     return message.text && hasIntakeKeyword(message.text) ? "IGNORED_UNIDENTIFIED" : "IGNORED_UNAUTHORIZED";

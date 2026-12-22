@@ -3,7 +3,7 @@ import { JOB_TYPES } from "@/jobs/types";
 import { db } from "@/lib/db";
 import { MAX_DEFER_ATTEMPTS } from "@/lib/intake/defer-policy";
 import { handleWaIntake } from "@/lib/services/wa-intake";
-import { BURST_CEILING_MS, BURST_QUIET_MS } from "@/lib/whatsapp/burst";
+import { BURST_QUIET_MS } from "@/lib/whatsapp/burst";
 import { WaApiError } from "@/lib/whatsapp/errors";
 import { aiError, fakeFieldExtractor } from "../helpers/fake-field-extractor";
 import { fakeWaApi } from "../helpers/fake-wa-api";
@@ -128,13 +128,13 @@ describe("WA-05 — דיווח עם \"תקלה\" פותח טיוטה, והאיש
     expect(replyJobs.map((job) => job.payload)).toEqual([{ waMessageId: outbound.id }]);
   });
 
-  it("WA-02 — תמונה, ורק אחריה \"תקלה\" כעבור שלוש דקות: טיוטה אחת שכוללת את התמונה", async () => {
+  it("WA-02 — תמונה, ורק אחריה \"תקלה\" כעבור דקה: טיוטה אחת שכוללת את התמונה", async () => {
     const user = await makeUser();
     await inbound(user, 0, { media: { id: "m-img", mimeType: "image/jpeg" } });
-    const last = await inbound(user, 180 * SEC, { text: "תקלה בדירה 12" });
+    const last = await inbound(user, 60 * SEC, { text: "תקלה בדירה 12" });
     const { deps } = liveDeps({ media: { "m-img": { bytes: JPEG, mimeType: "image/jpeg" } } });
 
-    const result = await handleWaIntake({ waMessageId: last.id }, { ...deps, now: at(180 * SEC + BURST_QUIET_MS) });
+    const result = await handleWaIntake({ waMessageId: last.id }, { ...deps, now: at(60 * SEC + BURST_QUIET_MS) });
     expect(result).toMatchObject({ units: [{ size: 2, outcome: "DRAFT_CREATED" }] });
     expect(await db.ticket.count()).toBe(1);
     expect(await db.mediaFile.count()).toBe(1);
@@ -253,17 +253,16 @@ describe("WA-05 — דיווח עם \"תקלה\" פותח טיוטה, והאיש
 // ─────────────────────────────── מה שאינו טיוטה ───────────────────────────────
 
 describe("WA-L11 / WA-L09 — מה נענה ומה לא", () => {
-  it("בלי המילה: IGNORED_NO_KEYWORD אחרי התקרה, התוכן והתמלול נמחקים, ואין הודעה", async () => {
+  it("בלי המילה: IGNORED_NO_KEYWORD אחרי 90 שניות שקט, התוכן והתמלול נמחקים, ואין הודעה", async () => {
     const user = await makeUser();
     const row = await inbound(user, 0, { media: { id: "m-voice", mimeType: "audio/ogg", voice: true } });
     const { deps } = liveDeps({ media: { "m-voice": voice("מתי אתה מגיע?") } });
 
-    // ההקלטה תומללה, ואין בה המילה — ולכן ממתינים לתקרה, כמו לכל הודעה בלי מילה
+    // ההקלטה תומללה, ואין בה המילה. ההכרעה באותו חלון כמו דיווח עם המילה (§7 שורה 117)
     expect(await handleWaIntake({ waMessageId: row.id }, { ...deps, now: AFTER_QUIET })).toMatchObject({
-      units: [],
-      waitUntil: at(BURST_CEILING_MS),
+      units: [{ size: 1, outcome: "IGNORED_NO_KEYWORD" }],
+      waitUntil: null,
     });
-    await handleWaIntake({ waMessageId: row.id }, { ...deps, now: at(BURST_CEILING_MS) });
 
     const decided = await rowOf(row.id);
     expect(decided).toMatchObject({ state: "DONE", outcome: "IGNORED_NO_KEYWORD", shadow: false, text: null });
@@ -300,15 +299,15 @@ describe("WA-L11 / WA-L09 — מה נענה ומה לא", () => {
     expect(await db.waMessage.count({ where: { direction: "OUTBOUND" } })).toBe(0);
   });
 
-  it("המספר נותק בינתיים: מה שממתין אינו נקלט (§7 שורה 103)", async () => {
+  it("המספר בתקלה: מה שממתין נקלט בכל זאת (אפיון 1.5, מסך 1) — רק האישור אינו יוצא", async () => {
     const user = await makeUser();
-    const row = await inbound(user, 0, { text: "תקלה" });
-    await db.waNumber.update({ where: { id: numberId }, data: { status: "DISCONNECTED", tokenCipher: null } });
+    const row = await inbound(user, 0, { text: "תקלה בדירה 12" });
+    await db.waNumber.update({ where: { id: numberId }, data: { status: "ERROR", lastError: "token_revoked" } });
     const { deps } = liveDeps();
 
     await handleWaIntake({ waMessageId: row.id }, { ...deps, now: AFTER_QUIET });
-    expect(await rowOf(row.id)).toMatchObject({ outcome: "IGNORED_DISABLED", text: null });
-    expect(await db.ticket.count()).toBe(0);
+    expect(await rowOf(row.id)).toMatchObject({ outcome: "DRAFT_CREATED" });
+    expect(await db.ticket.count()).toBe(1);
   });
 });
 
